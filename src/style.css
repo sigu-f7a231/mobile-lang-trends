@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+/*
+ * 紙の資料のような配色。
+ * 画面のコードは暗い配色のクラス名（text-white・bg-white/5 など）で書かれているため、
+ * 色の定義そのものを「明るい紙・墨の文字・落ち着いた差し色」に置き換えている。
+ *   white → 墨（文字・選択中の塗り） / slate-900〜950 → 紙 / black → 生成りの影
+ *   各色の 100〜300（暗い背景用の明るい文字色）→ 紙の上で読める濃い色
+ */
+@theme {
+  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif;
+  --font-serif: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+
+  --color-white: #24211d;
+  --color-black: #b7aa92;
+
+  --color-slate-50: #1d1b18;
+  --color-slate-100: #24211d;
+  --color-slate-200: #2f2b26;
+  --color-slate-300: #47423b;
+  --color-slate-400: #5e584f;
+  --color-slate-500: #7b746a;
+  --color-slate-600: #a39b8e;
+  --color-slate-700: #d5cdbf;
+  --color-slate-800: #ebe5da;
+  --color-slate-900: #f6f2ea;
+  --color-slate-950: #fbf9f4;
+
+  /* 朱（主な差し色。選択・強調） */
+  --color-amber-100: #8a3517;
+  --color-amber-200: #94391a;
+  --color-amber-300: #a8441f;
+  --color-amber-400: #b04a22;
+  --color-amber-500: #b04a22;
+
+  /* 藍（情報・リンク） */
+  --color-sky-100: #1f3f63;
+  --color-sky-200: #23466e;
+  --color-sky-300: #2a5482;
+  --color-sky-400: #2f5d8f;
+  --color-sky-500: #2f5d8f;
+
+  /* 緑（良い点・おすすめ） */
+  --color-emerald-100: #24502f;
+  --color-emerald-200: #285935;
+  --color-emerald-300: #2e643c;
+  --color-emerald-400: #377246;
+  --color-emerald-500: #377246;
+  --color-green-400: #4c7a4f;
+
+  /* 臙脂（悪い点・選べない） */
+  --color-rose-100: #7a222b;
+  --color-rose-200: #842630;
+  --color-rose-300: #922b36;
+  --color-rose-400: #9d3240;
+  --color-rose-500: #9d3240;
+  --color-red-500: #9d3240;
+
+  /* 茶（調整・派生版） */
+  --color-orange-100: #6f3b12;
+  --color-orange-200: #774016;
+  --color-orange-300: #86491a;
+  --color-orange-400: #8f4f1d;
+  --color-orange-500: #8f4f1d;
+
+  /* 紫（状態管理など補助の区別） */
+  --color-fuchsia-300: #6a3a6f;
+  --color-fuchsia-400: #74417a;
+  --color-fuchsia-500: #74417a;
+  --color-violet-300: #4f3f78;
+  --color-violet-400: #574684;
+  --color-violet-500: #574684;
+  --color-violet-600: #574684;
+  --color-indigo-400: #3f4a7d;
+  --color-indigo-500: #3f4a7d;
+  --color-purple-500: #5a4478;
+  --color-pink-500: #8a3b5c;
+  --color-cyan-300: #255e66;
+  --color-cyan-400: #2b6a73;
+  --color-teal-500: #2b6a6a;
+  --color-blue-500: #2f5d8f;
+
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.625rem;
+  --radius-3xl: 0.75rem;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  line-height: 1.8;
+  letter-spacing: 0.02em;
+  font-feature-settings: "palt" 0;
+}
+
+/* 見出しは明朝体で、資料らしく */
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+}
+h2 {
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-white) 18%, transparent);
+}
+
+/* 丸すぎるボタン・ラベルは角を少しだけ丸める（小さな丸印はそのまま） */
+button.rounded-full,
+a.rounded-full,
+span.rounded-full:not([class*="h-"]) {
+  border-radius: 0.375rem;
+}
+
+/* 飾りのグラデーション（カード上端の色帯・背景のぼかし）は使わない */
+[class*="bg-gradient-to-r"][class~="h-1"] {
+  display: none;
+}
+[class*="bg-gradient-to-br"] {
+  background-image: none;
+}
+
+/* 文字の色の細かい指定で薄くなりすぎないように */
+.text-xs {
+  line-height: 1.7;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-amber-300) 25%, transparent);
+}
+
+/* 言語比較の棒グラフは単色で */
+.bar {
+  background-image: none !important;
+  background-color: var(--color-slate-400);
+}
