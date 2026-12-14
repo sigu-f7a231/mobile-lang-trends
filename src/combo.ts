@@ -498,3 +498,31 @@ export function handleComboClick(target: HTMLElement, s: ComboState, pool: Pool 
   if (d.cbPattern) return { ...s, pattern: d.cbPattern as Pattern }
   return null
 }
+
+/** まとめ表示用：選んだ組み合わせの判定と理由 */
+export interface ComboFacts {
+  stackLevel: string
+  patternLevel: string
+  patternWhy: string
+  adjustments: string[]
+  plus: string[]
+  minus: string[]
+  statePair: string | undefined
+}
+
+export function comboFacts(s: ComboState): ComboFacts {
+  const i = findIdea(s.idea)!
+  const so = stackOptions(i, s.target).find((o) => o.st === s.stack)!
+  const po = patternOptions(i, s.stack).find((o) => o.id === s.pattern)!
+  const pinfo = patterns.find((p) => p.id === s.pattern)!
+  const lv = (o: { j: { lv: Lv }; adjusted: boolean }) => (o.adjusted ? '🔧 調整して選べる' : lvLabel[o.j.lv])
+  return {
+    stackLevel: lv(so),
+    patternLevel: lv(po),
+    patternWhy: po.j.why,
+    adjustments: [...(so.adjusted ? so.fixes.map((f) => `言語：${f}`) : []), ...(po.adjusted ? po.fixes.map((f) => `設計：${f}`) : [])],
+    plus: [...(so.adjusted ? baseMerit[s.stack].plus : so.j.plus), ...pinfo.pros.slice(0, 1).map((t) => `${pinfo.name}：${t}`)],
+    minus: [...(so.j.lv < 2 ? so.j.why : []), ...(so.adjusted ? baseMerit[s.stack].minus : so.j.minus), ...pinfo.cons.slice(0, 1).map((t) => `${pinfo.name}：${t}`)],
+    statePair: pairs[s.pattern][s.stack],
+  }
+}

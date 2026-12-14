@@ -138,3 +138,9 @@ span.rounded-full:not([class*="h-"]) {
   background-image: none !important;
   background-color: var(--color-slate-400);
 }
+
+/* まとめのモーダル */
+dialog::backdrop {
+  background: rgb(36 33 29 / 0.45);
+  backdrop-filter: blur(2px);
+}

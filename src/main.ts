@@ -27,6 +27,7 @@ import { appIdeas, findIdea, ideasOf, scaleNote, scaleStyle, type AppIdea, type 
 import { libToggleHtml, setLibMode, standardOnly, type LibMode } from './libPref'
 import { basicsHtml, handleBasicsClick, type BasicsState } from './stackBasics'
 import { comboDecideHtml, comboFor, handleComboClick, type ComboState } from './combo'
+import { buildSummary, type Summary } from './summary'
 import {
   candidatesFor,
   emptyProfile,
@@ -508,6 +509,22 @@ app.innerHTML = /* html */ `
   <footer class="border-t border-white/10 py-8 text-center text-xs text-slate-500">
     評価スコアは公開情報（Google / Apple 公式発表、Stack Overflow 開発者調査など）をもとにした編集上の目安です。
   </footer>
+
+  <dialog id="summary-dialog" class="m-auto w-[min(48rem,94vw)] max-h-[88vh] overflow-hidden rounded-2xl border border-white/15 bg-slate-950 p-0 text-slate-200 shadow-2xl">
+    <div class="flex max-h-[88vh] flex-col">
+      <div class="flex items-start justify-between gap-4 border-b border-white/10 px-6 py-4">
+        <div>
+          <p class="text-xs text-slate-500">ステップで決めた内容</p>
+          <h2 id="summary-title" class="!border-0 !pb-0 text-xl font-bold text-white">構成メモ</h2>
+        </div>
+        <div class="flex shrink-0 gap-2">
+          <button type="button" data-copy-summary class="rounded-full border border-white/15 px-3 py-1.5 text-sm hover:bg-white/10">テキストでコピー</button>
+          <button type="button" data-close-summary aria-label="閉じる" class="rounded-full border border-white/15 px-3 py-1.5 text-sm hover:bg-white/10">閉じる</button>
+        </div>
+      </div>
+      <div id="summary-body" class="overflow-y-auto px-6 py-5"></div>
+    </div>
+  </dialog>
 `
 
 function conclusionCard(label: string, lang: string, ui: string, accent: string): string {
@@ -1230,6 +1247,50 @@ let finderApi: ApiState | null = null
 let finderState: StateState | null = null
 /** 診断結果の設計パターン・ファイル構成 */
 let finderCa: CaState | null = null
+/** 決めた内容のまとめ（モーダル用） */
+let summary: Summary | null = null
+const skillLabel: Record<string, string> = { none: '特になし', web: 'Web / React', kotlin: 'Kotlin / Java', swift: 'Swift', csharp: 'C# / Unity', python: 'Python', go: 'Go', rust: 'Rust' }
+const priorityLabel: Record<string, string> = { speed: 'コストと開発スピード', native: 'ネイティブの操作感・性能', design: 'OS 間でデザインを統一' }
+
+/** クリップボードへコピー。使えない環境では選択してコピーする方法に切り替える */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    summaryDialog.append(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    ta.remove()
+    return ok
+  }
+}
+
+const summaryDialog = document.querySelector<HTMLDialogElement>('#summary-dialog')!
+function openSummary(): void {
+  if (!summary) return
+  document.querySelector('#summary-body')!.innerHTML = summary.html
+  summaryDialog.showModal()
+  summaryDialog.querySelector<HTMLElement>('#summary-body')!.scrollTop = 0
+}
+summaryDialog.addEventListener('click', async (e) => {
+  const el = e.target as HTMLElement
+  // 枠の外（背景）を押したら閉じる
+  if (el === summaryDialog || el.closest('[data-close-summary]')) {
+    summaryDialog.close()
+    return
+  }
+  const copy = el.closest<HTMLButtonElement>('[data-copy-summary]')
+  if (copy && summary) {
+    copy.textContent = (await copyText(summary.text)) ? 'コピーしました' : 'コピーできませんでした'
+    setTimeout(() => (copy.textContent = 'テキストでコピー'), 1800)
+  }
+})
+
 /** 診断結果の言語・設計の組み合わせ判定（選んだ言語が状態管理・設計・DB・API の前提になる） */
 let finderCombo: ComboState | null = null
 /** 状態管理・DB の判定で使うスタック名への変換 */
@@ -1333,9 +1394,44 @@ function renderFinder(): void {
   const archPattern = finderArch ? archPatterns.find((p) => p.id === finderArch!.patternId) : undefined
   const name = (kind: DbKind) => dbOptions.find((o) => o.id === selectedDb[kind])?.name ?? '—'
 
+  // 「まとめを見る」で出すモーダルの中身（状態管理まで決まった時点で作れる）
+  summary =
+    finderCa && finderState
+      ? buildSummary({
+          idea: chosenIdea,
+          ideaChosen: Boolean(full.idea),
+          typeLabel: (() => {
+            const t = appTypes.find((x) => x.id === full.appType)!
+            return `${t.icon} ${t.label}`
+          })(),
+          goalLabel: profile.goal === 'any' ? '—' : goalInfo[profile.goal].label,
+          targetLabel: { ios: 'iOS だけ', android: 'Android だけ', both: 'iOS と Android の両方' }[full.target],
+          skillLabel: skillLabel[full.skill],
+          priorityLabel: needs(full).priority ? priorityLabel[full.priority] : null,
+          recommended: r.pick,
+          combo,
+          ca: finderCa,
+          feature: featureName(full),
+          state: finderState,
+          standardOnly: standardOnly(),
+          backend: { ...backend },
+          localName: name('local'),
+          cloudName: name('cloud'),
+          archName: archPattern ? `${archPattern.cloud} ${archPattern.name}` : null,
+          apiName: finderApi ? apiSummary(finderApi) : null,
+          profileActive: isActive(profile),
+          plan: planFor(chosenIdea, profile),
+        })
+      : null
+  const openBtn = (label: string, extra = '') =>
+    `<button type="button" data-open-summary class="rounded-full bg-amber-300 px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-amber-400 ${extra}">${label}</button>`
+
   resultEl.innerHTML = `
     <div class="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-6">
-      <p class="text-sm font-semibold text-emerald-300">あなたの構成 <span class="font-normal text-emerald-100/60">（下の各項目で変えると、ここも更新されます）</span></p>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm font-semibold text-emerald-300">あなたの構成 <span class="font-normal text-emerald-100/60">（下の各項目で変えると、ここも更新されます）</span></p>
+        ${summary ? openBtn('決めた内容をまとめて見る') : ''}
+      </div>
       <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
         <div><dt class="text-xs text-slate-400">作るアプリ</dt><dd class="mt-0.5 font-semibold text-white">${(() => {
           return `${chosenIdea.icon} ${chosenIdea.name}`
@@ -1388,6 +1484,7 @@ function renderFinder(): void {
         <p class="mt-1 text-sm text-slate-400">回答から「${finderState.complexity === 'static' ? '静的' : '動的'}なアプリ」と推定しました。切り替えるとおすすめが変わります。</p>
         <div class="mt-4">${libToggleHtml()}</div>
         <div class="mt-4">${stateHtml(finderState)}</div>
+        ${summary ? `<div class="mt-5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-4"><p class="text-sm text-slate-300">言語・設計・状態管理まで決まりました。</p>${openBtn('ここまでの内容をまとめて見る')}</div>` : ''}
       </div>`
         : ''
     }
@@ -1433,6 +1530,10 @@ function renderFinder(): void {
 
 document.querySelector('#finder')!.addEventListener('click', (e) => {
   const el = e.target as HTMLElement
+  if (el.closest('[data-open-summary]')) {
+    openSummary()
+    return
+  }
   if (finderCombo && el.closest('[data-cb-stack],[data-cb-pattern]')) {
     const next = handleComboClick(el, finderCombo)
     if (next) {
