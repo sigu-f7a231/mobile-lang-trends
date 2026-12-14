@@ -17,7 +17,7 @@ export type AppType =
 export type AppKind = 'tool' | 'rpa' | 'assistant' | 'game'
 export type Purpose = 'personal' | 'public'
 export type Target = 'android' | 'ios' | 'both'
-export type Skill = 'none' | 'web' | 'kotlin' | 'swift' | 'csharp' | 'python' | 'go' | 'rust'
+export type Skill = 'none' | 'web' | 'dart' | 'kotlin' | 'swift' | 'csharp' | 'python' | 'go' | 'rust'
 export type Priority = 'speed' | 'native' | 'design'
 /** 独自の API（サーバー）を作るか */
 export type ApiNeed = 'no' | 'yes'
@@ -189,7 +189,7 @@ export const purposes: PurposeInfo[] = [
       'Android は APK を直接インストールでき、ストア登録なしで無料で使える',
       'iOS は無料の Apple ID でも実機に入れられるが 7 日ごとに再インストールが必要。継続利用は Apple Developer Program（年額）が必要',
       '自分の端末の OS だけに絞れるので、ネイティブ 1 本でも手間は増えない',
-      'Web 経験者なら Expo Go や PWA（ホーム画面に追加する Web アプリ）で済む場合も多い',
+      'React / TypeScript の経験があれば Expo Go で実機確認しながら作れる',
     ],
   },
   {
@@ -241,9 +241,19 @@ export interface Recommendation {
 }
 
 /** どの質問が判定に必要か（不要な質問はグレーアウトする） */
+/** ⑦ 重視することは、両 OS に出すとき（ゲーム・自動化以外）だけ聞く */
 export function needs(a: Partial<Answers>): { priority: boolean } {
-  const priority = a.target === 'both' && (kindOf(a) === 'tool' || kindOf(a) === 'assistant') && a.purpose === 'public'
+  const priority = a.target === 'both' && kindOf(a) !== 'game' && kindOf(a) !== 'rpa'
   return { priority }
+}
+
+/** 対象 OS で使えない得意分野（⑥ で選べなくする） */
+export function skillBlocked(target: Target | undefined, skill: Skill): string | null {
+  if (target === 'android' && skill === 'swift') return 'Swift は iOS 専用のため、Android 向けには使えません'
+  if (target === 'ios' && skill === 'kotlin') return 'Kotlin / Java（Jetpack Compose）は Android 専用のため、iOS 向けには使えません'
+  if (target === 'both' && skill === 'swift') return 'Swift は iOS 専用のため、両 OS を 1 つのコードで作るときには使えません'
+  if (target === 'both' && skill === 'kotlin') return 'Kotlin / Java は Android 向けの言語のため、両 OS を作るときの得意分野としては選べません'
+  return null
 }
 
 export function recommend(a: Answers): Recommendation {
@@ -265,8 +275,8 @@ export function recommend(a: Answers): Recommendation {
 
   // ---- ゲーム：OS や得意言語よりエンジンで決まる ----
   if (kindOf(a) === 'game') {
-    if (a.purpose === 'personal' && a.skill === 'web') {
-      return { stack: 'web', pick: 'Phaser など（TypeScript）の Web ゲーム → PWA', reason: 'Web の知識だけで遊べるゲームが作れ、スマホのホーム画面にも追加できます。本格的にするなら Godot へ。', notes }
+    if (a.purpose === 'personal' && a.skill === 'dart') {
+      return { stack: 'flutter', pick: 'Flutter + Flame（2D ゲームエンジン）', reason: '得意な Dart / Flutter のまま、Flame でパズル・アクションなどの 2D ゲームが作れます。本格的な 3D や物理演算が要るなら Godot / Unity へ。', notes }
     }
     if (a.purpose === 'personal' && a.skill !== 'csharp') {
       return { stack: 'godot', pick: 'Godot（GDScript）', reason: '無料・軽量で 2D に強く、Python に似た GDScript で始めやすい。iOS / Android 両方に書き出せます。', notes }
@@ -283,63 +293,60 @@ export function recommend(a: Answers): Recommendation {
       return { stack: 'kotlin', pick: 'Kotlin（WorkManager / AccessibilityService）', reason: '定期実行や他アプリの操作など、Android が持つ自動化機能を直接使えるのはネイティブの Kotlin です。', notes }
     }
     return {
-      stack: 'native2', pick: 'Kotlin（Android）＋ Swift（iOS）の 2 本立て',
-      reason: '自動化は OS ごとに仕組みがまったく違うため、共通化できる部分が少なめ。共通ロジックがあれば KMP で共有します。',
+      stack: 'kmp', pick: 'Kotlin Multiplatform（OS の機能部分は Kotlin / Swift で個別に）',
+      reason: '設定やルールの管理など共通のロジックは Kotlin で 1 本にし、自動化そのもの（Android の常駐・iOS のショートカット連携）は各 OS の書き方で作ります。',
       notes: [...notes, 'iOS 版は機能が大きく制限される前提で、Android を主軸に設計するのが現実的です。'],
     }
   }
 
-  // ---- 個人用：得意な言語を最優先 ----
-  if (a.purpose === 'personal') {
-    if (a.skill === 'web') {
-      return { stack: 'rn', pick: 'TypeScript + React Native（Expo）', reason: '個人用なら慣れた言語が最速。Expo なら Mac がなくても iPhone で動作確認でき、AI API の呼び出しも JS のまま書けます。', notes }
-    }
-    if (a.target === 'both' && a.skill === 'rust') {
-      return { stack: 'flutter', pick: 'Dart + Flutter（中核ロジックは Rust / flutter_rust_bridge）', reason: '画面は Flutter で両 OS 共通にし、得意な Rust で書いた処理を flutter_rust_bridge で呼び出せます。', notes }
-    }
-    if (a.target === 'android' || (a.target === 'both' && a.skill === 'kotlin')) {
-      return { stack: 'kotlin', pick: 'Kotlin + Jetpack Compose', reason: '自分の Android 端末で使うなら、公式の組み合わせが情報も多く確実です。', notes }
-    }
-    if (a.target === 'ios' || a.skill === 'swift') {
-      return { stack: 'swift', pick: 'Swift + SwiftUI', reason: '自分の iPhone で使うなら、Xcode からそのまま実機に入れられる SwiftUI が最短です。', notes }
-    }
-    return { stack: 'flutter', pick: 'Dart + Flutter', reason: '家族で iPhone と Android が混在しても 1 コードで対応でき、学習資料も豊富です。', notes }
-  }
-
-  // ---- 公開・単一 OS ----
-  if (a.target === 'android') {
-    return { stack: 'kotlin', pick: 'Kotlin + Jetpack Compose', reason: 'Android 単体なら公式推奨の組み合わせ一択。後で iOS も出すなら KMP に広げられます。', notes }
-  }
-  if (a.target === 'ios') {
-    return { stack: 'swift', pick: 'Swift + SwiftUI', reason: 'iOS 単体なら Apple 公式の組み合わせが最も情報が多く、新機能にもすぐ対応できます。', notes }
-  }
-
-  // ---- 公開・両 OS（デュアルプラットフォーム） ----
-  if (a.appType === 'assistant' && a.priority === 'native') {
-    return { stack: 'kmp', pick: 'Kotlin Multiplatform（UI はネイティブ）', reason: 'AI 通信やデータ管理は共有し、Siri / ウィジェット / 通知まわりは各 OS のネイティブで作り込めます。', notes }
-  }
-  if (a.priority === 'native') {
-    if (a.skill === 'kotlin') {
-      return { stack: 'kmp', pick: 'Kotlin Multiplatform（UI はネイティブ）', reason: 'ロジックを Kotlin で共有しつつ、画面は SwiftUI / Compose で作るので操作感を損ないません。', notes }
+  // ---- 単一 OS：その OS に一番近いもの（得意分野が使えるならそれを優先） ----
+  if (a.target === 'ios' || a.target === 'android') {
+    const ios = a.target === 'ios'
+    const os = ios ? 'iOS' : 'Android'
+    const purposeNote = a.purpose === 'personal' ? '自分の端末で使うなら' : `${os} だけの公開なら`
+    if (a.skill === 'dart') {
+      return {
+        stack: 'flutter', pick: 'Dart + Flutter',
+        reason: `${os} だけでも、得意な Flutter でそのまま作れます。あとからもう片方の OS に出すときも作り直しが不要です。`,
+        notes: [...notes, `OS 固有の機能（${ios ? 'ウィジェット・Siri など' : 'ウィジェット・常駐処理など'}）を多く使うなら、その部分だけ ${ios ? 'Swift' : 'Kotlin'} で書く前提にしてください。`],
+      }
     }
     if (a.skill === 'web') {
-      return { stack: 'rn', pick: 'TypeScript + React Native', reason: 'OS のネイティブ UI 部品を使うため、クロス開発の中でもネイティブに近い操作感を出しやすい選択です。', notes }
+      return { stack: 'rn', pick: 'TypeScript + React Native（Expo）', reason: `React / TypeScript の経験をそのまま活かせます。${ios ? 'Expo なら Mac がなくても iPhone で動作確認できます。' : ''}あとから両 OS に広げるのも簡単です。`, notes }
     }
-    return { stack: 'native2', pick: 'Swift + Kotlin（ネイティブ 2 本立て）', reason: '体験・性能を最優先するならネイティブ 2 本立て。共通ロジックは後から KMP で寄せられます。', notes }
+    return ios
+      ? { stack: 'swift', pick: 'Swift + SwiftUI', reason: `${purposeNote}、Apple 公式の組み合わせが一番近道です。情報が最も多く、iOS の新機能にもすぐ対応できます。`, notes }
+      : { stack: 'kotlin', pick: 'Kotlin + Jetpack Compose', reason: `${purposeNote}、Google 公式の組み合わせが一番近道です。後で iOS も出すなら Kotlin Multiplatform に広げられます。`, notes }
   }
-  if (a.priority === 'design') {
-    return { stack: 'flutter', pick: 'Dart + Flutter', reason: '独自描画のため iOS / Android でデザインが揃い、Web・デスクトップにも同じ UI を展開できます。', notes }
-  }
+
+  // ---- 両 OS：クロスプラットフォーム（得意分野 → 重視することの順で決める） ----
+  const p = a.priority
   switch (a.skill) {
+    case 'dart':
+      return { stack: 'flutter', pick: 'Dart + Flutter', reason: '得意な Dart / Flutter をそのまま活かせ、1 コードで両 OS に出せます。経験がある分、設計や状態管理（Riverpod・Bloc）にも迷いません。', notes }
     case 'web':
-      return { stack: 'rn', pick: 'TypeScript + React Native（Expo）', reason: 'React / TypeScript の経験をそのまま活かせ、Web 版とのコード共有もしやすい選択です。', notes }
+      return { stack: 'rn', pick: 'TypeScript + React Native（Expo）', reason: 'React / TypeScript の経験をそのまま活かせます。OS の部品で画面を描くので、クロス開発の中でもネイティブに近い操作感です。', notes }
     case 'kotlin':
-      return { stack: 'kmp', pick: 'Kotlin Multiplatform + Compose Multiplatform', reason: 'Kotlin の知識のまま、UI まで含めて両 OS で共有できます。', notes }
+      return p === 'native'
+        ? { stack: 'kmp', pick: 'Kotlin Multiplatform（UI はネイティブ）', reason: 'ロジックを Kotlin で共有しつつ、画面は SwiftUI / Compose で作るので操作感を損ないません。', notes }
+        : { stack: 'kmp', pick: 'Kotlin Multiplatform + Compose Multiplatform', reason: 'Kotlin の知識のまま、UI まで含めて両 OS で共有できます。', notes }
+    case 'swift':
+      return p === 'native'
+        ? { stack: 'native2', pick: 'Swift + Kotlin（ネイティブ 2 本立て）', reason: '得意な Swift で iOS を作り込み、Android は Kotlin で作ります。操作感は最も良い反面、2 本分の手間がかかります。', notes }
+        : { stack: 'flutter', pick: 'Dart + Flutter', reason: '1 コードで両 OS に出せる最短ルート。Swift と書き方が近く（型・async / await）、移りやすい言語です。', notes }
     case 'rust':
-      return { stack: 'flutter', pick: 'Dart + Flutter（中核ロジックは Rust / flutter_rust_bridge）', reason: 'UI は Flutter で素早く共通化し、性能が必要な処理は Rust で書いて両 OS で共有できます。', notes }
+      return { stack: 'flutter', pick: 'Dart + Flutter（中核ロジックは Rust / flutter_rust_bridge）', reason: 'UI は Flutter で両 OS 共通にし、性能が必要な処理は得意な Rust で書いて呼び出せます。', notes }
     case 'csharp':
-      return { stack: 'flutter', pick: 'Dart + Flutter（または .NET MAUI）', reason: '一般向けなら情報量の多い Flutter が無難。社内に .NET 資産があるなら .NET MAUI も候補です。', notes }
-    default:
-      return { stack: 'flutter', pick: 'Dart + Flutter', reason: '1 コードで両 OS が完結し、学習資料も豊富。少人数で両 OS に出すなら最短です。', notes }
+      return { stack: 'flutter', pick: 'Dart + Flutter（または .NET MAUI）', reason: 'アプリなら情報量の多い Flutter が無難。社内に .NET 資産があるなら .NET MAUI も候補です。', notes }
   }
+  // 特になし・Python・Go：重視することで決める
+  if (p === 'native') {
+    return kindOf(a) === 'assistant'
+      ? { stack: 'kmp', pick: 'Kotlin Multiplatform（UI はネイティブ）', reason: 'AI 通信やデータ管理は共有し、Siri / ウィジェット / 通知まわりは各 OS のネイティブで作り込めます。', notes }
+      : { stack: 'rn', pick: 'TypeScript + React Native（Expo）', reason: 'OS の部品で画面を描くので、クロス開発の中でもネイティブに近い操作感になります。Expo で環境構築も簡単です。', notes }
+  }
+  if (p === 'design') {
+    return { stack: 'flutter', pick: 'Dart + Flutter', reason: '画面を自前で描くため、iOS と Android でデザインがきれいに揃います。', notes }
+  }
+  return { stack: 'flutter', pick: 'Dart + Flutter', reason: '1 コードで両 OS が完結し、学習資料も豊富。はじめて両 OS に出すなら最短です。', notes }
 }

@@ -21,7 +21,10 @@ import {
   type AppType,
   type Answers,
   type Purpose,
+  skillBlocked,
+  type Skill,
   type Stack,
+  type Target,
 } from './appTypes'
 import { appIdeas, findIdea, ideasOf, scaleNote, scaleStyle, type AppIdea, type Scale } from './appIdeas'
 import { libToggleHtml, setLibMode, standardOnly, type LibMode } from './libPref'
@@ -151,8 +154,9 @@ app.innerHTML = /* html */ `
             .join('')}</div>
         </fieldset>
         ${question('target', '⑤ 対象の OS', [['android', 'Android'], ['ios', 'iOS'], ['both', '両方']])}
-        ${question('skill', '⑥ 今の得意分野', [['none', '特になし'], ['web', 'Web / React'], ['kotlin', 'Kotlin / Java'], ['swift', 'Swift'], ['csharp', 'C# / Unity'], ['python', 'Python'], ['go', 'Go'], ['rust', 'Rust']])}
-        ${question('priority', '⑦ 両 OS で公開する場合、何を重視する？', [['speed', 'コストと開発スピード'], ['native', 'ネイティブの操作感・性能'], ['design', 'OS 間でデザインを統一']])}
+        ${question('skill', '⑥ 今の得意分野', [['none', '特になし'], ['dart', 'Dart / Flutter'], ['web', 'TypeScript / React（React Native）'], ['kotlin', 'Kotlin / Java'], ['swift', 'Swift'], ['csharp', 'C# / Unity'], ['python', 'Python'], ['go', 'Go'], ['rust', 'Rust']])}
+        <p id="skill-note" class="-mt-3 text-xs text-slate-500"></p>
+        ${question('priority', '⑦ 両 OS に出すとき、何を重視する？', [['speed', 'コストと開発スピード'], ['native', 'ネイティブの操作感・性能'], ['design', 'OS 間でデザインを統一']])}
         <fieldset id="q-backend">
           <legend class="mb-1 text-sm font-semibold text-slate-300">⑧ データの保存とサーバー <span class="font-normal text-slate-500">（使うものにチェック。複数可・なしでも可）</span></legend>
           <p class="mb-3 text-xs text-slate-500">チェックしたものだけ、結果とページ内の「DB・バックエンド」「API の言語」に候補を表示します。</p>
@@ -1053,7 +1057,7 @@ function renderDbCatalog(): void {
       }">${p === 'all' ? 'すべて' : p === 'OSS' ? 'OSS・その他' : p}</button>`,
     )
     .join('')
-  const shown = dbOptions.filter((o) => o.id !== 'none' && o.id !== 'hyperscaler' && (dbProvider === 'all' || o.provider === dbProvider))
+  const shown = dbOptions.filter((o) => o.id !== 'none' && o.id !== 'hyperscaler' && o.id !== 'indexeddb' && (dbProvider === 'all' || o.provider === dbProvider))
   const kinds = (['local', 'cloud'] as DbKind[]).filter((k) => backend[k])
   dbCatalogEl.classList.toggle('lg:grid-cols-2', kinds.length === 2)
   dbCatalogEl.innerHTML = kinds
@@ -1127,7 +1131,8 @@ renderStandaloneArch()
 
 // ---------- 状態管理（単独で閲覧） ----------
 
-const stateTabs: StateStack[] = ['flutter', 'rn', 'swiftui', 'compose', 'kmp', 'unity', 'godot', 'web']
+// アプリ開発に絞るため Web / PWA は出さない
+const stateTabs: StateStack[] = ['flutter', 'rn', 'swiftui', 'compose', 'kmp', 'unity', 'godot']
 const stateStandaloneEl = document.querySelector<HTMLDivElement>('#state-standalone')!
 let stateStandalone: StateState = initState(['flutter'], 'dynamic')
 
@@ -1249,7 +1254,7 @@ let finderState: StateState | null = null
 let finderCa: CaState | null = null
 /** 決めた内容のまとめ（モーダル用） */
 let summary: Summary | null = null
-const skillLabel: Record<string, string> = { none: '特になし', web: 'Web / React', kotlin: 'Kotlin / Java', swift: 'Swift', csharp: 'C# / Unity', python: 'Python', go: 'Go', rust: 'Rust' }
+const skillLabel: Record<string, string> = { none: '特になし', web: 'TypeScript / React（React Native）', dart: 'Dart / Flutter', kotlin: 'Kotlin / Java', swift: 'Swift', csharp: 'C# / Unity', python: 'Python', go: 'Go', rust: 'Rust' }
 const priorityLabel: Record<string, string> = { speed: 'コストと開発スピード', native: 'ネイティブの操作感・性能', design: 'OS 間でデザインを統一' }
 
 /** クリップボードへコピー。使えない環境では選択してコピーする方法に切り替える */
@@ -1342,9 +1347,28 @@ function renderFinder(): void {
     b.classList.toggle('font-semibold', on)
   })
 
-  // 判定に使わない質問は薄くする
+  // ⑥：対象 OS で使えない得意分野は選べない
+  const blockedNotes: string[] = []
+  document.querySelectorAll<HTMLButtonElement>('#finder [data-q=skill]').forEach((b) => {
+    const why = skillBlocked(answers.target as Target | undefined, b.dataset.v as Skill)
+    b.disabled = Boolean(why)
+    b.title = why ?? ''
+    b.classList.toggle('line-through', Boolean(why))
+    b.classList.toggle('opacity-40', Boolean(why))
+    b.classList.toggle('cursor-not-allowed', Boolean(why))
+    if (why) blockedNotes.push(why)
+  })
+  document.querySelector('#skill-note')!.textContent = blockedNotes.length
+    ? `選べないもの：${blockedNotes.join('。')}。`
+    : answers.target === 'both'
+      ? '「特になし」の場合は、1 つのコードで両 OS に出せるクロスプラットフォームから選びます。'
+      : answers.target
+        ? `「特になし」の場合は、${answers.target === 'ios' ? 'iOS 公式の Swift + SwiftUI' : 'Android 公式の Kotlin + Jetpack Compose'}をおすすめします。`
+        : ''
+
+  // ⑦ は両 OS に出すとき（ゲーム・自動化以外）だけ聞く
   const need = needs(answers)
-  document.querySelector('#q-priority')!.classList.toggle('opacity-40', !need.priority)
+  ;(document.querySelector('#q-priority') as HTMLElement).hidden = !need.priority
 
   if (!isComplete(answers)) {
     resultEl.innerHTML = `<p class="text-sm text-slate-500">選択待ち…</p>`
@@ -1436,7 +1460,11 @@ function renderFinder(): void {
         <div><dt class="text-xs text-slate-400">作るアプリ</dt><dd class="mt-0.5 font-semibold text-white">${(() => {
           return `${chosenIdea.icon} ${chosenIdea.name}`
         })()}</dd></div>
-        <div><dt class="text-xs text-slate-400">言語・フレームワーク</dt><dd class="mt-0.5 font-semibold text-white">${stackLabel[combo.stack]}</dd></div>
+        <div><dt class="text-xs text-slate-400">目的</dt><dd class="mt-0.5 font-semibold text-white">${profile.goal === 'any' ? '—' : goalInfo[profile.goal].label}</dd></div>
+        <div><dt class="text-xs text-slate-400">対象 OS</dt><dd class="mt-0.5 font-semibold text-white">${{ ios: 'iOS だけ', android: 'Android だけ', both: 'iOS と Android の両方' }[full.target]}</dd></div>
+        <div><dt class="text-xs text-slate-400">今の得意分野</dt><dd class="mt-0.5 font-semibold text-white">${skillLabel[full.skill]}</dd></div>
+        ${needs(full).priority ? `<div><dt class="text-xs text-slate-400">重視すること</dt><dd class="mt-0.5 font-semibold text-white">${priorityLabel[full.priority]}</dd></div>` : ''}
+        <div><dt class="text-xs text-slate-400">言語・フレームワーク</dt><dd class="mt-0.5 font-semibold text-white">${stackLabel[combo.stack]}${combo.stack === preferredStack(r.stack, full.target) ? '' : '<span class="ml-1 text-xs font-normal text-slate-400">（おすすめから変更）</span>'}</dd></div>
         ${finderCa ? `<div><dt class="text-xs text-slate-400">設計・ファイル構成</dt><dd class="mt-0.5 font-semibold text-white">${caSummary(finderCa)}</dd></div>` : ''}
         ${finderState ? `<div><dt class="text-xs text-slate-400">状態管理</dt><dd class="mt-0.5 font-semibold text-white">${stateSummary(finderState)}</dd></div>` : ''}
         ${finderApi && backend.api ? `<div><dt class="text-xs text-slate-400">API</dt><dd class="mt-0.5 font-semibold text-white">${apiSummary(finderApi)}</dd></div>` : ''}
@@ -1597,6 +1625,8 @@ document.querySelector('#finder')!.addEventListener('click', (e) => {
   const key = btn.dataset.q!
   const value = btn.dataset.v!
   if (key === 'appType' && answers.appType !== value) delete answers.idea
+  // OS を変えて、選んでいた得意分野がその OS で使えなくなったら選び直してもらう
+  if (key === 'target' && answers.skill && skillBlocked(value as Target, answers.skill as Skill)) delete answers.skill
   if (key === 'idea' && answers.idea === value) {
     delete answers.idea // もう一度押したら選択解除
   } else {

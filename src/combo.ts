@@ -17,7 +17,11 @@ const lvColor: Record<Lv, string> = { 0: 'text-rose-300', 1: 'text-amber-300', 2
 
 export const targetLabel: Record<Target, string> = { ios: '🍎 iOS だけ', android: '🤖 Android だけ', both: '📱 iOS と Android の両方' }
 
-export const comboStacks: StateStack[] = ['flutter', 'rn', 'kmp', 'swiftui', 'compose', 'unity', 'godot', 'web']
+// アプリ開発に絞るため Web / PWA は候補に入れない
+export const comboStacks: StateStack[] = ['flutter', 'rn', 'kmp', 'swiftui', 'compose', 'unity', 'godot']
+
+/** 対象 OS で動かないもの。調整しても選べない（5 個に満たなくても繰り上げない） */
+export const osBlocked = (st: StateStack, t: Target) => (st === 'swiftui' && t === 'android') || (st === 'compose' && t === 'ios')
 
 /** フレームワークそのものの長所・短所（どのアプリでも共通） */
 const baseMerit: Record<StateStack, { plus: string[]; minus: string[] }> = {
@@ -250,7 +254,7 @@ export function stackOptions(i: AppIdea, t: Target): StackOption[] {
   const need = MIN_CHOICES - opts.filter((o) => o.j.lv > 0).length
   if (need > 0)
     opts
-      .filter((o) => o.j.lv === 0)
+      .filter((o) => o.j.lv === 0 && !osBlocked(o.st, t))
       // 調整の大きさ順：アプリの中身を変えない調整 → 対象 OS を変える調整 → ゲーム風に作り替える調整
       .sort((a, b) => cost(a) - cost(b))
       .slice(0, need)

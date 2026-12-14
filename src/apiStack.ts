@@ -530,6 +530,9 @@ export function langLevels(style: ApiStyle, ai: boolean, a: Answers | null): Map
       case 'kotlin':
         add('kotlin', 3, 'Kotlin の経験をそのまま活かせる')
         break
+      case 'dart':
+        add('dart', 2, 'アプリと同じ Dart で書ける（Serverpod・Dart Frog）')
+        break
       case 'swift':
         add('swift', 2, 'iOS と同じ Swift で書ける')
         break
