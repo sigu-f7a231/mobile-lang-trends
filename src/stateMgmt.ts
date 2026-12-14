@@ -527,6 +527,96 @@ export function stateHtml(s: StateState, tabs?: StateStack[]): string {
     </div>`
 }
 
+/**
+ * 資料用：フレームワークごとの状態管理をすべて説明だけで並べる（選ぶ場所はない）。
+ * chosen を渡すと、⑮ で選んだフレームワークを先頭で開き、選んだ候補に印を付ける
+ */
+export function stateReferenceHtml(stacks: StateStack[], chosen: StateState | null): string {
+  const chosenStack = chosen?.stacks[0]
+  const chosenId = chosenStack ? chosen!.selected[chosenStack] : undefined
+  const order = chosenStack && stacks.includes(chosenStack) ? [chosenStack, ...stacks.filter((s) => s !== chosenStack)] : stacks
+  const cx = (Object.keys(complexityInfo) as Complexity[])
+    .map(
+      (c) => `<div class="rounded-xl p-3 ring-1 ${chosen?.complexity === c ? 'bg-fuchsia-400/10 ring-fuchsia-400/60' : 'bg-white/5 ring-white/10'}">
+        <p class="text-sm font-semibold text-white">${c === 'static' ? '📄' : '⚡'} ${complexityInfo[c].label}${chosen?.complexity === c ? '<span class="ml-2 rounded-full bg-fuchsia-400 px-2 py-0.5 text-[10px] text-slate-900">⑮ の判定</span>' : ''}</p>
+        <p class="mt-1 text-xs text-slate-400">${complexityInfo[c].desc}</p>
+        <p class="mt-1 text-xs text-slate-500">例：${complexityInfo[c].examples}</p>
+      </div>`,
+    )
+    .join('')
+  const card = (o: StateOption) => {
+    const on = o.id === chosenId
+    return `<div class="rounded-xl p-4 ring-1 ${on ? 'bg-fuchsia-400/10 ring-2 ring-fuchsia-400' : 'bg-white/5 ring-white/10'}">
+      <div class="flex items-start justify-between gap-2">
+        <p class="font-semibold text-white">${o.name}${on ? '<span class="ml-2 rounded-full bg-fuchsia-400 px-2 py-0.5 text-[10px] font-semibold text-slate-900">⑮ で選択中</span>' : ''}</p>
+        <span class="shrink-0 rounded-full px-2 py-0.5 text-xs ring-1 ${trendStyle[o.trend]}">${o.trend}</span>
+      </div>
+      <p class="mt-1 text-xs text-slate-400">${o.desc}</p>
+      <p class="mt-2 text-xs">静的：<span class="${levelColor(fitLevel(o.fit.static))} font-semibold">${fitLevel(o.fit.static)}</span>　動的：<span class="${levelColor(fitLevel(o.fit.dynamic))} font-semibold">${fitLevel(o.fit.dynamic)}</span></p>
+      <div class="mt-3 grid gap-3 rounded-lg bg-black/20 p-3 text-xs sm:grid-cols-2">
+        <ul class="space-y-1">${o.pros.map((t) => `<li class="flex gap-1.5"><span class="text-emerald-400">＋</span>${t}</li>`).join('')}</ul>
+        <ul class="space-y-1">${o.cons.map((t) => `<li class="flex gap-1.5"><span class="text-rose-400">−</span>${t}</li>`).join('')}</ul>
+      </div>
+    </div>`
+  }
+  const groups = order
+    .map((st) => {
+      const list = stateOptions.filter((o) => o.stack === st)
+      const std = list.filter((o) => o.origin === 'standard')
+      const lib = list.filter((o) => o.origin === 'library')
+      const pick = st === chosenStack ? stateOptions.find((o) => o.id === chosenId) : undefined
+      const note = stackNote[st]
+      return `<details class="rounded-2xl border ${st === chosenStack ? 'border-fuchsia-400/60' : 'border-white/10'} p-4" ${st === chosenStack || (!chosenStack && st === order[0]) ? 'open' : ''}>
+        <summary class="cursor-pointer text-base font-bold text-white">${stackLabel[st]}<span class="ml-2 text-xs font-normal text-slate-400">標準 ${std.length}・ライブラリ ${lib.length}</span>${pick ? `<span class="ml-2 rounded-full bg-fuchsia-400 px-2 py-0.5 text-xs font-semibold text-slate-900">⑮ で選択中：${pick.name}</span>` : ''}</summary>
+        ${note ? `<p class="mt-3 rounded-xl border border-sky-400/30 bg-sky-500/10 p-3 text-xs text-sky-100">ℹ️ ${note}</p>` : ''}
+        <div class="mt-3 grid gap-5 lg:grid-cols-2">
+          <div>
+            <p class="text-sm font-semibold text-slate-300">標準（追加ライブラリなし）</p>
+            <div class="mt-2 space-y-3">${std.map(card).join('')}</div>
+          </div>
+          <div>
+            <p class="text-sm font-semibold text-slate-300">トレンド（ライブラリ）</p>
+            <div class="mt-2 space-y-3">${lib.length ? lib.map(card).join('') : '<p class="rounded-xl bg-white/5 p-4 text-sm text-slate-400">標準機能で十分なことが多い環境です。</p>'}</div>
+          </div>
+        </div>
+      </details>`
+    })
+    .join('')
+  return `<div class="space-y-5">
+    <p class="text-sm text-slate-400">${
+      chosen && chosenStack
+        ? `上の ⑮ で選んだ <b class="text-white">${stackLabel[chosenStack]}</b> の <b class="text-white">${stateOptions.find((o) => o.id === chosenId)?.name ?? '—'}</b> に印を付けています。ここでは選べません。変えるときは ⑮ から。`
+        : 'ここは説明だけの一覧です。選ぶときは上の「ステップで決める」の ⑮ から。'
+    }</p>
+    <div class="grid gap-3 sm:grid-cols-2">${cx}</div>
+    ${groups}
+  </div>`
+}
+
+/** 結果用：選んだ状態管理の説明だけ（ここでは選び直さない） */
+export function stateChosenHtml(s: StateState): string {
+  return s.stacks
+    .map((st) => {
+      const o = stateOptions.find((x) => x.id === s.selected[st])
+      if (!o) return ''
+      const lv = fitLevel(o.fit[s.complexity])
+      return `
+      <div class="rounded-xl bg-fuchsia-400/10 p-4 ring-1 ring-fuchsia-400/60">
+        <div class="flex items-start justify-between gap-2">
+          <p class="font-semibold text-white">${o.name} <span class="ml-1 text-xs font-normal text-slate-400">${o.origin === 'standard' ? '標準（追加ライブラリなし）' : 'ライブラリ'}</span></p>
+          <span class="shrink-0 rounded-full px-2 py-0.5 text-xs ring-1 ${trendStyle[o.trend]}">${o.trend}</span>
+        </div>
+        <p class="mt-1 text-xs text-slate-400">${o.desc}</p>
+        <p class="mt-2 text-xs">${complexityInfo[s.complexity].label}：<span class="${levelColor(lv)} font-semibold">${lv}</span></p>
+        <div class="mt-3 grid gap-3 rounded-lg bg-black/20 p-3 text-xs sm:grid-cols-2">
+          <ul class="space-y-1">${o.pros.map((t) => `<li class="flex gap-1.5"><span class="text-emerald-400">＋</span>${t}</li>`).join('')}</ul>
+          <ul class="space-y-1">${o.cons.map((t) => `<li class="flex gap-1.5"><span class="text-rose-400">−</span>${t}</li>`).join('')}</ul>
+        </div>
+      </div>`
+    })
+    .join('')
+}
+
 /** クリックを state に反映。処理したら新しい state、無関係なら null */
 export function handleStateClick(target: HTMLElement, s: StateState): StateState | null {
   const get = (attr: string) => target.closest<HTMLElement>(`[${attr}]`)?.getAttribute(attr) ?? null

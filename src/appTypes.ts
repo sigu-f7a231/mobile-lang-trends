@@ -214,6 +214,14 @@ export interface Answers {
   api: ApiNeed
   /** 具体的なアプリ案（任意） */
   idea?: string
+  /** ⑥ 何で作るか（StateStack） */
+  stack?: string
+  /** ⑩ 設計パターン */
+  pattern?: string
+  /** ⑪ フォルダの分け方（Org） */
+  org?: string
+  /** ⑫ 開発の進め方（Process） */
+  process?: string
 }
 
 /** 判定に使う大分類。アプリ案に個別の指定があればそちらを優先 */
@@ -241,13 +249,14 @@ export interface Recommendation {
 }
 
 /** どの質問が判定に必要か（不要な質問はグレーアウトする） */
-/** ⑦ 重視することは、両 OS に出すとき（ゲーム・自動化以外）だけ聞く */
+/** ⑥ 重視することは、両 OS に出すとき（ゲーム・自動化以外）だけ聞く */
 export function needs(a: Partial<Answers>): { priority: boolean } {
-  const priority = a.target === 'both' && kindOf(a) !== 'game' && kindOf(a) !== 'rpa'
+  // ④ はジャンル（⑧）より前に聞くので、両 OS なら聞く（ゲーム・自動化と分かっていれば聞かない）
+  const priority = a.target === 'both' && (!a.appType || (kindOf(a) !== 'game' && kindOf(a) !== 'rpa'))
   return { priority }
 }
 
-/** 対象 OS で使えない得意分野（⑥ で選べなくする） */
+/** 対象 OS で使えない得意分野（④ で選べなくする） */
 export function skillBlocked(target: Target | undefined, skill: Skill): string | null {
   if (target === 'android' && skill === 'swift') return 'Swift は iOS 専用のため、Android 向けには使えません'
   if (target === 'ios' && skill === 'kotlin') return 'Kotlin / Java（Jetpack Compose）は Android 専用のため、iOS 向けには使えません'

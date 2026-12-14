@@ -2,7 +2,7 @@
 
 import type { AppIdea } from './appIdeas'
 import { comboFacts, type ComboState } from './combo'
-import { buildEntries, caSummary, patterns, renderTree, type CaState } from './codeArch'
+import { buildEntries, caSummary, orgName, patterns, processName, renderTree, type CaState } from './codeArch'
 import { featureInfo, type Plan } from './ideaFilter'
 import { basics } from './stackBasics'
 import { complexityInfo, fitLevel, stackLabel, stateOptions, type StateState } from './stateMgmt'
@@ -21,13 +21,16 @@ export interface SummaryInput {
   feature: string
   state: StateState
   standardOnly: boolean
-  backend: { local: boolean; cloud: boolean; api: boolean }
-  localName: string
-  cloudName: string
-  archName: string | null
-  apiName: string | null
+  /** データの置き場所（開発・本番ごと） */
+  dataRows: [string, string][]
+  /** 言語・UI・開発環境・Apple 端末・入れたい機能 */
+  platformRows: [string, string][]
+  /** テストコード・アプリテスト */
+  testRows: [string, string][]
   profileActive: boolean
   plan: Plan
+  /** 総評（結果のいちばん最後と同じ内容） */
+  review?: { verdict: string; level: string; good: string[]; care: string[]; next: string[] }
 }
 
 export interface Summary {
@@ -48,7 +51,7 @@ export function buildSummary(x: SummaryInput): Summary {
   const pinfo = patterns.find((p) => p.id === x.combo.pattern)!
   const so = stateOptions.find((o) => o.id === x.state.selected[st])
   const b = basics[st]
-  const tree = renderTree(`my_app/  （${stackLabel[st]}）`, buildEntries(st, x.ca.pattern, x.ca.org, x.ca.tdd, x.ca.scale, x.feature))
+  const tree = renderTree(`my_app/  （${stackLabel[st]}）`, buildEntries(st, x.ca.pattern, x.ca.org, x.ca.process, x.ca.scale, x.feature))
   const feats = x.plan.features.map((k) => `${featureInfo[k].icon} ${featureInfo[k].label}`)
 
   const parts: Part[] = [
@@ -66,8 +69,8 @@ export function buildSummary(x: SummaryInput): Summary {
       title: '言語・フレームワーク',
       rows: [
         ['選んだもの', `${stackLabel[st]}　${f.stackLevel}`],
-        ['診断のおすすめ', x.recommended],
-        ['今の得意分野', x.skillLabel],
+        ['この OS でのおすすめ', x.recommended],
+        ...x.platformRows,
         ...(x.priorityLabel ? ([['重視すること', x.priorityLabel]] as [string, string][]) : []),
       ],
       lists: [
@@ -80,8 +83,9 @@ export function buildSummary(x: SummaryInput): Summary {
       title: '設計パターン・ファイル構成',
       rows: [
         ['設計パターン', `${pinfo.name}　${f.patternLevel}（${f.patternWhy}）`],
-        ['フォルダの分け方', x.ca.pattern === 'single' ? '1 ファイルにまとめる' : x.ca.org === 'feature' ? '機能ごと（feature-first）' : '層ごと（layer-first）'],
-        ['開発の進め方', x.ca.tdd ? 'テスト駆動（TDD）' : '通常（テストはあとから）'],
+        ['フォルダの分け方', x.ca.pattern === 'single' ? '1 ファイルにまとめる（⑩ で 1 ファイル構成）' : orgName(x.ca.org)],
+        ['開発の進め方', processName(x.ca.process)],
+        ...x.testRows,
         ['まとめ', caSummary(x.ca)],
       ],
       pre: { label: 'ファイル構成', body: tree },
@@ -104,11 +108,7 @@ export function buildSummary(x: SummaryInput): Summary {
     {
       title: 'データの置き場所',
       rows: [
-        ...(x.backend.local ? ([[x.backend.api ? '端末内 DB（キャッシュ）' : '端末内 DB', x.localName]] as [string, string][]) : []),
-        ...(x.backend.cloud ? ([['クラウド', x.cloudName]] as [string, string][]) : []),
-        ...(x.archName && x.backend.cloud ? ([['クラウド構成', x.archName]] as [string, string][]) : []),
-        ...(x.apiName && x.backend.api ? ([['独自 API', x.apiName]] as [string, string][]) : []),
-        ...(!x.backend.local && !x.backend.cloud ? ([['保存', 'なし（画面だけで完結）']] as [string, string][]) : []),
+        ...x.dataRows,
       ],
     },
     {
@@ -124,9 +124,21 @@ export function buildSummary(x: SummaryInput): Summary {
     {
       title: '次にやること',
       rows: [['テスト', x.plan.test]],
-      lists: [{ label: '作る順番', items: x.plan.todo, tone: 'todo' }],
+      lists: [{ label: '作る順番', items: x.review?.next ?? x.plan.todo, tone: 'todo' }],
     },
   ]
+  if (x.review)
+    parts.unshift({
+      title: '総評',
+      rows: [
+        ['ひとことで', x.review.verdict],
+        ['難しさ', x.review.level],
+      ],
+      lists: [
+        { label: '良い点', items: x.review.good, tone: 'plus' },
+        { label: '気をつける点', items: x.review.care, tone: 'minus' },
+      ],
+    })
 
   return { html: toHtml(parts), text: toText(x, parts) }
 }

@@ -144,3 +144,8 @@ dialog::backdrop {
   background: rgb(36 33 29 / 0.45);
   backdrop-filter: blur(2px);
 }
+
+/* 上のバーに隠れないよう、目次から飛んだ先の見出しを少し下げる */
+section[id] {
+  scroll-margin-top: 4rem;
+}

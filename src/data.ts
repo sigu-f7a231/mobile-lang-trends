@@ -230,6 +230,8 @@ export interface Framework {
   bestFor: string
   adopters: string
   accent: string
+  /** 「ステップで決める」⑥ の選択肢（StateStack の id）。ないものはステップでは扱わない */
+  step?: 'flutter' | 'rn' | 'kmp' | 'unity' | 'godot'
 }
 
 export const ratingLabel: Record<keyof Framework['ratings'], string> = {
@@ -251,6 +253,7 @@ export const frameworks: Framework[] = [
     bestFor: 'ゼロから両 OS を素早く作りたい / デザインを OS 間で完全に揃えたい',
     adopters: 'Google Pay、BMW など',
     accent: 'from-sky-400 to-cyan-400',
+    step: 'flutter',
   },
   {
     name: 'React Native',
@@ -262,6 +265,7 @@ export const frameworks: Framework[] = [
     bestFor: 'Web（React）チームがアプリも作る / Web とコードを寄せたい',
     adopters: 'Meta、Microsoft、Shopify など',
     accent: 'from-blue-500 to-indigo-500',
+    step: 'rn',
   },
   {
     name: 'Kotlin Multiplatform',
@@ -272,7 +276,32 @@ export const frameworks: Framework[] = [
     ratings: { performance: 5, nativeFeel: 5, devSpeed: 3, ecosystem: 3, hiring: 3 },
     bestFor: '既存の Android（Kotlin）資産を iOS に広げたい / 体験はネイティブのまま保ちたい',
     adopters: 'Netflix、Cash App、McDonald\'s など',
-    accent: 'from-purple-500 to-pink-500',
+    accent: 'from-sky-500 to-indigo-400',
+    step: 'kmp',
+  },
+  {
+    name: 'Unity',
+    language: 'C#',
+    by: 'Unity Technologies',
+    rendering: '独自のゲームエンジンで全画面を描画',
+    sharing: 'ゲームのコード・素材をほぼ 100% 共有（PC・ゲーム機にも展開可）',
+    ratings: { performance: 4, nativeFeel: 2, devSpeed: 4, ecosystem: 5, hiring: 4 },
+    bestFor: '3D・2D ゲーム、AR / VR、リッチな演出のアプリ',
+    adopters: 'ポケモン GO、原神 など多数のモバイルゲーム',
+    accent: 'from-slate-300 to-slate-500',
+    step: 'unity',
+  },
+  {
+    name: 'Godot',
+    language: 'GDScript / C#',
+    by: 'Godot Foundation（オープンソース）',
+    rendering: '独自のゲームエンジンで全画面を描画',
+    sharing: 'ゲームのコード・素材をほぼ 100% 共有',
+    ratings: { performance: 3, nativeFeel: 2, devSpeed: 4, ecosystem: 3, hiring: 2 },
+    bestFor: '2D ゲーム・小〜中規模の 3D ゲーム。無料・軽量で個人開発向け',
+    adopters: 'インディーゲームが中心',
+    accent: 'from-sky-300 to-blue-500',
+    step: 'godot',
   },
   {
     name: '.NET MAUI',
@@ -328,4 +357,16 @@ export const approaches: Approach[] = [
       { good: false, text: 'フレームワーク自体の更新に追従する手間がある' },
     ],
   },
+]
+
+/** デュアルプラットフォームの勢力図（Stack Overflow 開発者調査 2024・全回答者の利用率 %） */
+export const dualShare: { name: string; pct: number; section: string; step?: string }[] = [
+  { name: 'Flutter', pct: 9.4, section: 'フレームワーク', step: 'flutter' },
+  { name: 'React Native', pct: 8.4, section: 'フレームワーク', step: 'rn' },
+  { name: 'Unity', pct: 5.9, section: 'ツール', step: 'unity' },
+  { name: 'Godot', pct: 4.4, section: 'ツール', step: 'godot' },
+  { name: '.NET MAUI', pct: 3.1, section: 'フレームワーク' },
+  { name: 'Xamarin（終了）', pct: 2.9, section: 'フレームワーク' },
+  { name: 'Ionic', pct: 2.5, section: 'フレームワーク' },
+  { name: 'Capacitor', pct: 1.8, section: 'フレームワーク' },
 ]

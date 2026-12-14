@@ -381,3 +381,59 @@ export function archHtml(state: ArchState, a: Answers | null): string {
       ${diagram}
     </div>`
 }
+
+/**
+ * 資料用：3 大クラウドの構成パターンをすべて説明だけで並べる（選ぶ場所はない）。
+ * marks に ⑱ で選んだ構成（開発・本番）を渡すと「選択中」の印を付け、そのクラウドを開く
+ */
+export function archReferenceHtml(marks: { label: string; patternId: string }[]): string {
+  const tag = (id: string) =>
+    marks
+      .filter((m) => m.patternId === id)
+      .map((m) => `<span class="ml-2 rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-semibold text-slate-900">選択中（${m.label}）</span>`)
+      .join('')
+  const chosenClouds = new Set(marks.map((m) => archPatterns.find((p) => p.id === m.patternId)?.cloud))
+  const clouds = (Object.keys(cloudStyle) as Cloud[]).sort((a, b) => Number(chosenClouds.has(b)) - Number(chosenClouds.has(a)))
+  const card = (p: ArchPattern) => {
+    const t = tag(p.id)
+    return `<div class="rounded-xl p-4 ring-1 ${t ? 'bg-emerald-400/10 ring-2 ring-emerald-400' : 'bg-white/5 ring-white/10'}">
+      <div class="flex items-start justify-between gap-2">
+        <p class="font-semibold text-white">${p.name}${t}</p>
+        <span class="shrink-0 rounded-full px-2 py-0.5 text-xs ring-1 ${trendStyle[p.trend]}">${p.trend}</span>
+      </div>
+      <p class="mt-1 text-xs text-slate-400">${p.tagline}</p>
+      <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+        <span>難易度 <span class="tracking-widest">${dots(p.difficulty)}</span></span>
+        <span>💰 ${p.cost}</span>
+      </div>
+      <div class="mt-3 grid gap-2 sm:grid-cols-2">${p.layers
+        .map((l) => `<div class="flex items-start gap-2 rounded-lg border border-white/10 bg-black/10 px-3 py-1.5"><span>${l.icon}</span><div><p class="text-[11px] text-slate-500">${l.layer}</p><p class="text-xs text-slate-100">${l.service}</p></div></div>`)
+        .join('')}</div>
+      <div class="mt-3 grid gap-3 text-xs sm:grid-cols-2">
+        <ul class="space-y-1">${p.pros.map((x) => `<li class="flex gap-1.5"><span class="text-emerald-400">＋</span>${x}</li>`).join('')}</ul>
+        <ul class="space-y-1">${p.cons.map((x) => `<li class="flex gap-1.5"><span class="text-rose-400">−</span>${x}</li>`).join('')}</ul>
+      </div>
+      <p class="mt-2 text-xs text-slate-400">🛠️ IaC：${p.iac}</p>
+    </div>`
+  }
+  const groups = clouds
+    .map((c, k) => {
+      const list = archPatterns.filter((p) => p.cloud === c)
+      const picked = marks.filter((m) => list.some((p) => p.id === m.patternId))
+      return `<details class="rounded-2xl border ${picked.length ? 'border-emerald-400/60' : 'border-white/10'} p-4" ${picked.length || (!marks.length && k === 0) ? 'open' : ''}>
+        <summary class="cursor-pointer text-base font-bold text-white"><span class="${cloudStyle[c].text}">${c}</span><span class="ml-2 text-xs font-normal text-slate-400">${cloudStyle[c].label}・${list.length} パターン</span>${picked
+          .map((m) => `<span class="ml-2 rounded-full bg-emerald-400 px-2 py-0.5 text-xs font-semibold text-slate-900">選択中（${m.label}）：${archPatterns.find((p) => p.id === m.patternId)!.name}</span>`)
+          .join('')}</summary>
+        <div class="mt-3 grid gap-3 lg:grid-cols-2">${list.map(card).join('')}</div>
+      </details>`
+    })
+    .join('')
+  return `<div class="space-y-4">
+    <p class="text-sm text-slate-400">${
+      marks.length
+        ? `上の ⑱ で選んだ構成（${marks.map((m) => `${m.label}：${archPatterns.find((p) => p.id === m.patternId)?.cloud} ${archPatterns.find((p) => p.id === m.patternId)?.name}`).join(' ／ ')}）に印を付けています。ここでは選べません。変えるときは ⑱ から。`
+        : 'ここは説明だけの一覧です。選ぶときは上の「ステップで決める」の ⑱ で、AWS / Azure / GCP のクラウドを選んでから。'
+    }</p>
+    ${groups}
+  </div>`
+}

@@ -20,8 +20,11 @@ export const targetLabel: Record<Target, string> = { ios: '🍎 iOS だけ', and
 // アプリ開発に絞るため Web / PWA は候補に入れない
 export const comboStacks: StateStack[] = ['flutter', 'rn', 'kmp', 'swiftui', 'compose', 'unity', 'godot']
 
-/** 対象 OS で動かないもの。調整しても選べない（5 個に満たなくても繰り上げない） */
-export const osBlocked = (st: StateStack, t: Target) => (st === 'swiftui' && t === 'android') || (st === 'compose' && t === 'ios')
+/**
+ * 対象 OS で動かない・使う意味がないもの。調整しても選べない（5 個に満たなくても繰り上げない）
+ * KMP は iOS と Android でコードを共有するための仕組みなので、iOS だけなら Swift + SwiftUI を使う
+ */
+export const osBlocked = (st: StateStack, t: Target) => (st === 'swiftui' && t === 'android') || (st === 'compose' && t === 'ios') || (st === 'kmp' && t === 'ios')
 
 /** フレームワークそのものの長所・短所（どのアプリでも共通） */
 const baseMerit: Record<StateStack, { plus: string[]; minus: string[] }> = {
@@ -304,7 +307,7 @@ export interface ComboState {
 }
 
 const bestStack = (i: AppIdea, t: Target): StateStack => [...stackOptions(i, t)].sort((a, b) => rank(b) - rank(a))[0].st
-const bestPat = (i: AppIdea, st: StateStack): Pattern => [...patternOptions(i, st)].sort((a, b) => rank(b) - rank(a))[0].id
+export const bestPat = (i: AppIdea, st: StateStack): Pattern => [...patternOptions(i, st)].sort((a, b) => rank(b) - rank(a))[0].id
 
 /**
  * 前の選択が変わったとき、後ろの選択を見直す。
@@ -409,7 +412,60 @@ export function comboFor(type: AppType, idea: string, target: Target, preferred:
   return settle({ type, idea, target, stack: preferred, pattern: bestPat(i, selectable(stackOptions(i, target).find((o) => o.st === preferred)!) ? preferred : bestStack(i, target)) }, true)
 }
 
-function comboBody(s: ComboState, pool: Pool | null): string {
+// ---------------- ステップ ⑥ 何で作る？ / ⑩ 設計パターン ----------------
+
+export const stackOk = (i: AppIdea, t: Target, st: StateStack): boolean => {
+  const o = stackOptions(i, t).find((x) => x.st === st)
+  return Boolean(o && !osBlocked(st, t) && selectable(o))
+}
+export const patternOk = (i: AppIdea, st: StateStack, p: Pattern): boolean => {
+  const o = patternOptions(i, st).find((x) => x.id === p)
+  return Boolean(o && selectable(o))
+}
+
+function stepCard(key: string, value: string, name: string, o: { j: { lv: Lv }; adjusted: boolean; fixes: string[] }, why: string, on: boolean, rec: boolean): string {
+  const off = !selectable(o)
+  const adj = o.adjusted
+  const label = adj ? '🔧 調整して選べる' : lvLabel[o.j.lv]
+  const color = adj ? 'text-orange-300' : lvColor[o.j.lv]
+  return `<button type="button" data-q="${key}" data-v="${value}" ${off ? 'disabled' : ''} class="relative rounded-xl border p-3 text-left text-sm transition ${
+    on ? 'border-amber-300 bg-amber-300/15 ring-1 ring-amber-300' : off ? 'cursor-not-allowed border-white/5 bg-black/20 opacity-60' : adj ? 'border-dashed border-orange-300/40 bg-orange-300/5 hover:bg-orange-300/10' : 'border-white/10 bg-white/5 hover:bg-white/10'
+  }">
+    <p class="flex items-center justify-between gap-2"><span class="font-semibold ${off ? 'text-slate-500 line-through' : 'text-white'}">${name}</span><span class="shrink-0 text-xs font-semibold ${color}">${label}</span></p>
+    ${rec ? '<p class="mt-1 inline-block rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">⭐ おすすめ</p>' : ''}
+    <p class="mt-1 text-xs ${off || adj ? 'text-rose-200/70' : 'text-slate-400'}">${why}</p>
+    ${adj ? `<p class="mt-1 text-xs text-orange-200">🔧 ${o.fixes.join(' / ')}</p>` : ''}
+  </button>`
+}
+
+/** ⑥ 何で作る？：対象 OS で動かないものは出さない。このアプリで選べないものは理由付きで薄く出す */
+export function stepStackHtml(i: AppIdea, t: Target, chosen: StateStack | undefined, rec: StateStack): string {
+  const opts = stackOptions(i, t)
+    .filter((o) => !osBlocked(o.st, t))
+    .sort((a, b) => (a.st === rec ? -1 : b.st === rec ? 1 : rank(b) - rank(a)))
+  return `<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">${opts
+    .map((o) => stepCard('stack', o.st, stackLabel[o.st], o, o.j.why.join(' / ') || (o.j.plus[0] ?? ''), o.st === chosen, o.st === rec))
+    .join('')}</div>`
+}
+
+/** ⑩ 設計パターン：⑥ の言語 × アプリの規模で判定 */
+export function stepPatternHtml(i: AppIdea, st: StateStack, chosen: Pattern | undefined): string {
+  const rec = bestPat(i, st)
+  const opts = [...patternOptions(i, st)].sort((a, b) => (a.id === rec ? -1 : b.id === rec ? 1 : rank(b) - rank(a)))
+  return `<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">${opts
+    .map((o) => {
+      const p = patterns.find((x) => x.id === o.id)!
+      return stepCard('pattern', o.id, p.name, o, `${p.short}。${o.j.why}`, o.id === chosen, o.id === rec)
+    })
+    .join('')}</div>`
+}
+
+/** 結果用：⑥・⑩ で決めた組み合わせの説明だけ（ここでは選び直さない） */
+export function comboResultHtml(s: ComboState): string {
+  return comboBody(s, null, true)
+}
+
+function comboBody(s: ComboState, pool: Pool | null, readonly = false): string {
   const i = findIdea(s.idea)!
   const sopts = stackOptions(i, s.target)
   const so = sopts.find((o) => o.st === s.stack)!
@@ -440,11 +496,15 @@ function comboBody(s: ComboState, pool: Pool | null): string {
 
   return `
     <div class="space-y-6">
-      ${pool ? comboHtml_inputs(s, i, sopts, pool) : stackSection(s, sopts, '言語・フレームワーク')}
-      <div>
+      ${readonly ? '' : pool ? comboHtml_inputs(s, i, sopts, pool) : stackSection(s, sopts, '言語・フレームワーク')}
+      ${
+        readonly
+          ? ''
+          : `<div>
         <p class="text-sm font-semibold text-amber-200">${pool ? '④ ' : ''}設計パターン <span class="font-normal text-slate-400">— ${stackLabel[s.stack]} × ${i.scale}で判定。そのまま選べる ${pok} 個${padj ? ` + 🔧 調整して選べる ${padj} 個` : ''}</span></p>
         <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">${patternBtns}</div>
-      </div>
+      </div>`
+      }
 
       <div class="rounded-2xl border border-amber-300/40 bg-amber-300/5 p-5">
         <p class="text-xs text-amber-200">この組み合わせ</p>
@@ -471,7 +531,7 @@ function comboBody(s: ComboState, pool: Pool | null): string {
         ${
           others
             ? `<div class="mt-5 border-t border-white/10 pt-4 text-sm">
-          <p class="font-semibold text-white">ほかの言語を選ぶと何が変わるか</p>
+          <p class="font-semibold text-white">ほかの言語を選ぶと何が変わるか${readonly ? '<span class="ml-1 text-xs font-normal text-slate-400">（変えるときは上の ⑦ から）</span>' : ''}</p>
           <ul class="mt-2 grid gap-3 text-xs text-slate-300 md:grid-cols-2">${others}</ul>
         </div>`
             : ''

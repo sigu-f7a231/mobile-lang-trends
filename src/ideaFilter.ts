@@ -83,12 +83,17 @@ export interface Profile {
   dev: DevLevel | 0
   ai: AiLevel | -1
   build: Build
-  goal: Goal
+  /** 目的（複数可。空なら指定なし） */
+  goals: Exclude<Goal, 'any'>[]
   scale: Scale | 'any'
   want: Partial<Record<Feature, FeatWant>>
 }
 
-export const emptyProfile = (): Profile => ({ dev: 0, ai: -1, build: 'any', goal: 'any', scale: 'any', want: {} })
+export const emptyProfile = (): Profile => ({ dev: 0, ai: -1, build: 'any', goals: [], scale: 'any', want: {} })
+/** その目的を選んでいるか */
+export const hasGoal = (p: Profile, g: Exclude<Goal, 'any'>) => p.goals.includes(g)
+/** 目的の表示名（複数なら「・」でつなぐ） */
+export const goalsLabel = (p: Profile) => (p.goals.length ? p.goals.map((g) => goalInfo[g].label).join('・') : '')
 
 export const devInfo: Record<DevLevel, { label: string; desc: string }> = {
   1: { label: '🌱 はじめて', desc: 'アプリを作るのは初めて。画面と端末内保存だけで完結するもの' },
@@ -162,9 +167,9 @@ export function normalize(p0: Profile): Norm {
   }
   const designPractice = p.build === 'design' && p.scale === '小規模'
   if (designPractice) conflicts.push({ text: '作り方「設計から作る」と、規模「小規模」', resolve: '設計の練習として、小規模でも層を分けて作る' })
-  const showByDesign = p.goal === 'portfolio' && [...SHOWCASE].every((f) => no(f as Feature))
+  const showByDesign = hasGoal(p, 'portfolio') && [...SHOWCASE].every((f) => no(f as Feature))
   if (showByDesign) conflicts.push({ text: '目的「就活・ポートフォリオ」と、見せ場になる機能をすべて「入れない」', resolve: '設計・テスト・UI の作り込みで技術力を見せる' })
-  const adsOnly = p.goal === 'money' && no('P')
+  const adsOnly = hasGoal(p, 'money') && no('P')
   if (adsOnly) conflicts.push({ text: '目的「収益化」と、決済を「入れない」', resolve: '広告（AdMob）で収益化する' })
   const hard = [...HARD].filter((f) => yes(f as Feature)) as Feature[]
   if (p.dev === 1 && hard.length)
@@ -229,21 +234,21 @@ export function judgeIdea(i: AppIdea, p0: Profile, extra?: (i: AppIdea) => { why
     const gap = Math.abs(order.indexOf(i.scale) - order.indexOf(p.scale))
     miss(`規模が${i.scale}`, order.indexOf(i.scale) > order.indexOf(p.scale) ? `${p.scale}に縮めて中核の機能だけ作る` : `${p.scale}に広げる（ログイン・クラウド保存・管理機能を足す）`, gap, `${p.scale}版`)
   }
-  if (p.goal === 'portfolio' && n.showByDesign) notes.push('アピール：設計・テスト・UI の作り込み')
-  else if (p.goal === 'portfolio') {
+  if (hasGoal(p, 'portfolio') && n.showByDesign) notes.push('アピール：設計・テスト・UI の作り込み')
+  else if (hasGoal(p, 'portfolio')) {
     // 条件で足す機能も含めて、端末内だけで終わらない技術（認証・通信・AI など）があるか
     const planned = planFor(i, p).features.filter((f) => SHOWCASE.includes(f))
     if (!planned.length) miss('技術の幅を見せにくい', 'ログインとクラウド保存、または外部 API 連携を足して見せ場を作る', 1, 'ポートフォリオ版')
     else notes.push(`アピール：${planned.map((f) => featureInfo[f].appeal).slice(0, 3).join('、')}`)
   }
-  if (p.goal === 'money' && n.adsOnly) notes.push('広告で収益化する')
-  else if (p.goal === 'money') {
+  if (hasGoal(p, 'money') && n.adsOnly) notes.push('広告で収益化する')
+  else if (hasGoal(p, 'money')) {
     const canPay = m.req.includes('P') || m.opt.includes('P')
     const ads = i.type === 'game' || i.type === 'media' || i.type === 'tool'
     if (!canPay && !ads) miss('課金・広告の入れどころが少ない', '有料プラン（上限解除・広告非表示）を付ける', 1, '有料プラン付き')
     else notes.push(canPay ? '課金・サブスクを入れられる' : '広告で収益化しやすいジャンル')
   }
-  if (p.goal === 'public' && m.req.includes('B')) notes.push('OS 連携はストア審査で理由の説明を求められやすい')
+  if (hasGoal(p, 'public') && m.req.includes('B')) notes.push('OS 連携はストア審査で理由の説明を求められやすい')
   for (const f of featureOrder) {
     const w = p.want[f]
     if (w === 'yes' && !m.req.includes(f) && !m.opt.includes(f)) miss(`${featureInfo[f].label}を入れる余地がない`, `${featureInfo[f].label}を新しく組み込む`, 1, `${featureInfo[f].label}付き`)
@@ -290,9 +295,9 @@ export function planFor(i: AppIdea, p0: Profile): Plan {
   if (level === 3) m.opt.forEach(addIf)
   if (level === 2 && !p.build.startsWith('q')) m.opt.filter((f) => 'LNX'.includes(f)).forEach(addIf)
   if (p.ai >= 1) addIf('A')
-  if (p.goal === 'portfolio') ['L', 'X', 'A'].forEach((f) => addIf(f as Feature))
-  if (p.goal === 'public') addIf('N')
-  if (p.goal === 'money') {
+  if (hasGoal(p, 'portfolio')) ['L', 'X', 'A'].forEach((f) => addIf(f as Feature))
+  if (hasGoal(p, 'public')) addIf('N')
+  if (hasGoal(p, 'money')) {
     // 課金も広告も入れにくい案は「有料プラン」を足す調整をするので、決済を作る内容に入れる
     const ads = i.type === 'game' || i.type === 'media' || i.type === 'tool'
     if (m.opt.includes('P') || !ads) {
@@ -305,7 +310,7 @@ export function planFor(i: AppIdea, p0: Profile): Plan {
   const canShow = (f: Feature) => want(f) !== 'no' && !(f === 'A' && p.ai === 0) && !reqDropped.includes(f)
   const visibleNow = [...req, ...added].filter((f) => canShow(f) || req.includes(f))
   let portfolioByDesign = n.showByDesign
-  if (p.goal === 'portfolio' && !n.showByDesign && !visibleNow.some((f) => SHOWCASE.includes(f))) {
+  if (hasGoal(p, 'portfolio') && !n.showByDesign && !visibleNow.some((f) => SHOWCASE.includes(f))) {
     const pick = ([...'LXCAR'] as Feature[]).find(canShow)
     if (pick) added.add(pick)
     else portfolioByDesign = true
@@ -320,12 +325,12 @@ export function planFor(i: AppIdea, p0: Profile): Plan {
   const pattern =
     p.build === 'quick' ? (level === 1 ? pick('single', 'mv') : pick('mv', 'mvvm', 'mvc'))
       : p.build === 'design' ? pick('ddd', 'clean', 'mvvm', 'mvi', 'mvp')
-        : level === 1 && p.goal === 'portfolio' ? pick('mvvm', 'mv')
+        : level === 1 && hasGoal(p, 'portfolio') ? pick('mvvm', 'mv')
           : level === 1 ? pick('single', 'mv', 'mvc')
           : level === 3 || big ? pick('clean', 'ddd', 'mvvm', 'mvp') : pick('mvvm', 'mvi', 'mvc', 'mv')
 
   const test =
-    level === 1 && p.goal !== 'portfolio' ? '手動で動作確認（慣れたらロジックの単体テストを 1 つ書く）'
+    level === 1 && !hasGoal(p, 'portfolio') ? '手動で動作確認（慣れたらロジックの単体テストを 1 つ書く）'
       : level === 1 ? 'ロジックの単体テストを数本（テストを書けることを見せる）'
       : level === 3 || p.build === 'design' ? '単体テスト + UI テスト + CI（GitHub Actions で自動実行）。設計からなら TDD も'
         : 'ViewModel・ロジックの単体テスト'
@@ -337,9 +342,9 @@ export function planFor(i: AppIdea, p0: Profile): Plan {
   if (features.includes('P')) todo.push(i.type === 'commerce' ? '決済（物販は Stripe、デジタル商品はアプリ内課金）' : 'アプリ内課金・サブスク（StoreKit / Play Billing、RevenueCat）')
   if (features.includes('A')) todo.push(`AI：${aiInfo[(p.ai >= 1 ? p.ai : Math.max(1, m.ai)) as AiLevel].desc}（API キーはサーバー側に置く）`)
   if (features.includes('R')) todo.push('リアルタイム同期（Firestore / Supabase Realtime）')
-  if (p.goal === 'portfolio') todo.push('README に目的・構成図・工夫した点、デモ動画、GitHub で公開')
-  if (p.goal === 'public') todo.push('ストア申請・プライバシーポリシー・クラッシュ収集（Crashlytics など）')
-  if (p.goal === 'money' && !features.includes('P')) todo.push('広告（AdMob）で収益化')
+  if (hasGoal(p, 'portfolio')) todo.push('README に目的・構成図・工夫した点、デモ動画、GitHub で公開')
+  if (hasGoal(p, 'public')) todo.push('ストア申請・プライバシーポリシー・クラッシュ収集（Crashlytics など）')
+  if (hasGoal(p, 'money') && !features.includes('P')) todo.push('広告（AdMob）で収益化')
   if (portfolioByDesign) todo.push('設計図・テスト・UI の作り込みで技術力を見せる')
   const hardYes = features.filter((f) => HARD.includes(f) && want(f) === 'yes')
   if (p.dev === 1 && hardYes.length) todo.push(`${hardYes.map((f) => featureInfo[f].label).join('・')}ははじめてには難しいので、最後に 1 つずつ足す`)
@@ -399,7 +404,7 @@ export function totals(p: Profile): { all: number; exact: number } {
 }
 
 export const isActive = (p: Profile): boolean =>
-  p.dev !== 0 || p.ai !== -1 || p.build !== 'any' || p.goal !== 'any' || p.scale !== 'any' || Object.values(p.want).some((w) => w && w !== 'any')
+  p.dev !== 0 || p.ai !== -1 || p.build !== 'any' || p.goals.length > 0 || p.scale !== 'any' || Object.values(p.want).some((w) => w && w !== 'any')
 
 export const matches = (p: Profile) => (i: AppIdea) => judgeIdea(i, p).ok
 
@@ -418,33 +423,34 @@ const row = (label: string, body: string) =>
   `<div class="flex flex-col gap-1.5 sm:flex-row sm:items-start"><p class="w-32 shrink-0 pt-1 text-xs font-semibold text-slate-300">${label}</p><div class="flex flex-wrap gap-1.5">${body}</div></div>`
 
 /** 条件パネル。クリックは data-pf-* で受け取る */
-/** noGoal：目的の行を出さない（ステップ形式では ④ で聞くため） */
-export function profileHtml(p: Profile, opts: { noGoal?: boolean } = {}): string {
+/** noGoal：目的の行を出さない（ステップ形式では ② で聞くため） */
+export function profileHtml(p: Profile, opts: { noGoal?: boolean; noFeat?: boolean; featOnly?: boolean; simple?: boolean } = {}): string {
   const featBtns = featureOrder
     .map((f) => {
       const w = p.want[f] ?? 'any'
       const style =
         w === 'yes' ? 'bg-emerald-400 font-semibold text-slate-900' : w === 'no' ? 'bg-rose-400/80 font-semibold text-slate-900 line-through' : 'border border-white/15 hover:bg-white/10'
-      const mark = w === 'yes' ? '入れる' : w === 'no' ? '入れない' : 'どちらでも'
+      const mark = w === 'yes' ? '入れる' : w === 'no' ? '入れない' : opts.simple ? '' : 'どちらでも'
       return `<button type="button" data-pf-feat="${f}" class="rounded-full px-3 py-1 text-xs transition ${style}">${featureInfo[f].icon} ${featureInfo[f].label}<span class="ml-1 text-[10px] opacity-70">${mark}</span></button>`
     })
     .join('')
   const t = totals(p)
   const conflicts = normalize(p).conflicts
+  if (opts.featOnly) return `<div class="flex flex-wrap gap-1.5">${featBtns}</div>`
   return `
     <div class="space-y-2.5">
       ${row('開発者レベル', [chip('data-pf-dev', 0, '指定なし', p.dev === 0), ...([1, 2, 3] as DevLevel[]).map((d) => chip('data-pf-dev', d, devInfo[d].label, p.dev === d, devInfo[d].desc))].join(''))}
       ${row('AI の知識', [chip('data-pf-ai', -1, '指定なし', p.ai === -1), ...([0, 1, 2, 3] as AiLevel[]).map((a) => chip('data-pf-ai', a, aiInfo[a].label, p.ai === a, aiInfo[a].desc))].join(''))}
       ${row('作り方', [chip('data-pf-build', 'any', '指定なし', p.build === 'any'), ...(Object.keys(buildInfo) as Exclude<Build, 'any'>[]).map((b) => chip('data-pf-build', b, buildInfo[b].label, p.build === b, buildInfo[b].desc))].join(''))}
-      ${opts.noGoal ? '' : row('目的', [chip('data-pf-goal', 'any', '指定なし', p.goal === 'any'), ...(Object.keys(goalInfo) as Exclude<Goal, 'any'>[]).map((g) => chip('data-pf-goal', g, goalInfo[g].label, p.goal === g, goalInfo[g].desc))].join(''))}
+      ${opts.noGoal ? '' : row('目的<br><span class="font-normal text-slate-500">複数可</span>', [chip('data-pf-goal', 'any', '指定なし', !p.goals.length), ...(Object.keys(goalInfo) as Exclude<Goal, 'any'>[]).map((g) => chip('data-pf-goal', g, goalInfo[g].label, hasGoal(p, g), goalInfo[g].desc))].join(''))}
       ${row('規模', [chip('data-pf-scale', 'any', '指定なし', p.scale === 'any'), ...(['小規模', '中規模', '拡張'] as Scale[]).map((s) => chip('data-pf-scale', s, s, p.scale === s))].join(''))}
-      ${row('入れる機能<br><span class="font-normal text-slate-500">押すたびに切り替え</span>', featBtns)}
+      ${opts.noFeat ? '' : row('入れる機能<br><span class="font-normal text-slate-500">押すたびに切り替え</span>', featBtns)}
       <div class="flex flex-wrap items-center gap-3 pt-1 text-xs">
         <span class="text-slate-300">条件に合うアプリ案：<b class="text-base text-amber-200">${t.all}</b> 件<span class="text-slate-500">（全ジャンル ${MIN_PER_GENRE} 件以上${
           isActive(p) && t.exact ? `・そのまま作れる案 ${t.exact} 件` : ''
         }${isActive(p) && t.all > t.exact ? `・🧩 条件に合わせた派生版 ${t.all - t.exact} 件` : ''}）</span></span>
         ${isActive(p) ? '<button type="button" data-pf-reset class="rounded-full border border-white/15 px-3 py-1 hover:bg-white/10">条件をリセット</button>' : ''}
-        ${p.goal !== 'any' && !opts.noGoal ? `<span class="text-slate-500">${goalInfo[p.goal].desc}</span>` : ''}
+        ${p.goals.length > 0 && !opts.noGoal ? `<span class="text-slate-500">${p.goals.map((g) => goalInfo[g].desc).join(' ／ ')}</span>` : ''}
       </div>
       ${
         conflicts.length
@@ -456,7 +462,8 @@ export function profileHtml(p: Profile, opts: { noGoal?: boolean } = {}): string
     </div>`
 }
 
-export function handleProfileClick(target: HTMLElement, p: Profile): Profile | null {
+/** twoState：機能を「入れる ↔ どちらでも」の 2 段階で切り替える（はじめてモードの ⑦ 用） */
+export function handleProfileClick(target: HTMLElement, p: Profile, opts: { twoState?: boolean } = {}): Profile | null {
   const btn = target.closest<HTMLButtonElement>('button')
   if (!btn) return null
   const d = btn.dataset
@@ -464,12 +471,16 @@ export function handleProfileClick(target: HTMLElement, p: Profile): Profile | n
   if (d.pfDev) return { ...p, dev: Number(d.pfDev) as Profile['dev'] }
   if (d.pfAi) return { ...p, ai: Number(d.pfAi) as Profile['ai'] }
   if (d.pfBuild) return { ...p, build: d.pfBuild as Build }
-  if (d.pfGoal) return { ...p, goal: d.pfGoal as Goal }
+  if (d.pfGoal) {
+    if (d.pfGoal === 'any') return { ...p, goals: [] }
+    const g = d.pfGoal as Exclude<Goal, 'any'>
+    return { ...p, goals: hasGoal(p, g) ? p.goals.filter((x) => x !== g) : [...p.goals, g] }
+  }
   if (d.pfScale) return { ...p, scale: d.pfScale as Profile['scale'] }
   if (d.pfFeat) {
     const f = d.pfFeat as Feature
     const cur = p.want[f] ?? 'any'
-    const next: FeatWant = cur === 'any' ? 'yes' : cur === 'yes' ? 'no' : 'any'
+    const next: FeatWant = opts.twoState ? (cur === 'yes' ? 'any' : 'yes') : cur === 'any' ? 'yes' : cur === 'yes' ? 'no' : 'any'
     return { ...p, want: { ...p.want, [f]: next } }
   }
   return null

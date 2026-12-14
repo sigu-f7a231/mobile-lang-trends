@@ -774,3 +774,95 @@ export function handleApiClick(target: HTMLElement, s: ApiState): ApiState | nul
   if (lib) return { ...s, aiLibId: lib }
   return null
 }
+
+// ---------------- 説明だけの表示（選び直さない） ----------------
+
+const pros = (f: ApiFramework) => `<div class="mt-3 grid gap-3 rounded-lg bg-black/20 p-3 text-xs sm:grid-cols-2">
+        <ul class="space-y-1">${f.pros.map((t) => `<li class="flex gap-1.5"><span class="text-emerald-400">＋</span>${t}</li>`).join('')}</ul>
+        <ul class="space-y-1">${f.cons.map((t) => `<li class="flex gap-1.5"><span class="text-rose-400">−</span>${t}</li>`).join('')}</ul>
+        <p class="text-slate-400 sm:col-span-2">☁️ 動かす場所：${f.hosting}</p>
+      </div>`
+const badge = (t: string) => `<span class="ml-2 rounded-full bg-emerald-400 px-2 py-0.5 text-[10px] font-semibold text-slate-900">${t}</span>`
+
+/** 結果用：選んだ API 構成の説明 */
+export function apiChosenHtml(s: ApiState, a: Answers | null, stackPick: string | null): string {
+  const style = apiStyles.find((x) => x.id === s.style)!
+  const lang = apiLangs.find((l) => l.id === s.lang)!
+  const lv = langLevels(s.style, s.ai, a).get(s.lang)!
+  const fw = apiFrameworks.find((f) => f.id === s.frameworkId)!
+  const lib = s.aiLibId ? apiFrameworks.find((f) => f.id === s.aiLibId) : undefined
+  const share = sharingNote(s.lang, stackPick)
+  return `
+    <div class="space-y-3 text-sm">
+      <p><span class="text-slate-400">方式：</span><b class="text-white">${style.label}</b><span class="ml-2 text-xs text-slate-400">${style.short}</span></p>
+      <p><span class="text-slate-400">言語：</span><b class="text-white">${lang.name}</b> <span class="text-xs font-semibold ${levelColor(lv.level)}">${lv.level}</span><span class="ml-2 text-xs text-slate-400">${lang.summary}</span></p>
+      ${share ? `<p class="text-xs text-sky-200">🔗 ${share}</p>` : ''}
+      <div class="rounded-xl bg-emerald-400/10 p-3 ring-1 ring-emerald-400/50">
+        <p class="font-semibold text-white">${fw.name}<span class="ml-2 rounded-full px-2 py-0.5 text-xs ring-1 ${trendStyle[fw.trend]}">${fw.trend}</span></p>
+        <p class="mt-1 text-xs text-slate-400">${fw.desc}</p>
+        ${pros(fw)}
+      </div>
+      ${lib ? `<div class="rounded-xl bg-emerald-400/10 p-3 ring-1 ring-emerald-400/50"><p class="font-semibold text-white">🧠 ${lib.name}</p><p class="mt-1 text-xs text-slate-400">${lib.desc}</p></div>` : ''}
+    </div>`
+}
+
+/**
+ * 資料用：API の方式・言語・フレームワークをすべて説明だけで並べる（選ぶ場所はない）。
+ * marks に ⑲ で選んだもの（開発・本番）を渡すと「選択中」の印を付ける
+ */
+export function apiReferenceHtml(marks: { label: string; s: ApiState }[]): string {
+  const tag = (pred: (s: ApiState) => boolean) =>
+    marks
+      .filter((m) => pred(m.s))
+      .map((m) => badge(`選択中（${m.label}）`))
+      .join('')
+  const styles = apiStyles
+    .map((x) => {
+      const t = tag((s) => s.style === x.id)
+      return `<div class="rounded-xl p-3 ring-1 ${t ? 'bg-emerald-400/10 ring-emerald-400/60' : 'bg-white/5 ring-white/10'}">
+        <p class="text-sm font-semibold text-white">${x.label}${t}</p>
+        <p class="mt-1 text-xs text-slate-300">${x.short}</p>
+        <p class="mt-1 text-xs text-slate-400"><span class="text-slate-300">向いている：</span>${x.goodFor}</p>
+        <p class="mt-1 text-xs text-slate-400"><span class="text-slate-300">アプリ側：</span>${x.mobile}</p>
+      </div>`
+    })
+    .join('')
+  const chosenLangs = new Set(marks.map((m) => m.s.lang))
+  const langs = [...apiLangs].sort((x, y) => Number(chosenLangs.has(y.id)) - Number(chosenLangs.has(x.id)))
+  const fwCardRO = (f: ApiFramework) => {
+    const t = tag((s) => s.frameworkId === f.id || s.aiLibId === f.id)
+    const fits = f.kind === 'web' ? apiStyles.map((x) => `${x.label}：${fitLabel(f.styles[x.id])}`).join('　') : ''
+    return `<div class="rounded-xl p-4 ring-1 ${t ? 'bg-emerald-400/10 ring-2 ring-emerald-400' : 'bg-white/5 ring-white/10'}">
+      <div class="flex items-start justify-between gap-2">
+        <p class="font-semibold text-white">${f.kind === 'ai' ? '🧠 ' : ''}${f.name}${t}</p>
+        <span class="shrink-0 rounded-full px-2 py-0.5 text-xs ring-1 ${trendStyle[f.trend]}">${f.trend}</span>
+      </div>
+      <p class="mt-1 text-xs text-slate-400">${f.desc}</p>
+      ${fits ? `<p class="mt-2 text-xs">${fits}</p>` : ''}
+      ${pros(f)}
+    </div>`
+  }
+  const groups = langs
+    .map((l, k) => {
+      const web = apiFrameworks.filter((f) => f.lang === l.id && f.kind === 'web')
+      const ai = apiFrameworks.filter((f) => f.lang === l.id && f.kind === 'ai')
+      const t = tag((s) => s.lang === l.id)
+      return `<details class="rounded-2xl border ${t ? 'border-emerald-400/60' : 'border-white/10'} p-4" ${t || (!marks.length && k === 0) ? 'open' : ''}>
+        <summary class="cursor-pointer text-base font-bold text-white">${l.name}<span class="ml-2 rounded-full px-2 py-0.5 text-xs font-normal ring-1 ${trendStyle[l.trend]}">${l.trend}</span>${t}<span class="mt-1 block text-xs font-normal text-slate-400">${l.summary}</span></summary>
+        <div class="mt-3 grid gap-5 ${ai.length ? 'lg:grid-cols-2' : ''}">
+          <div><p class="text-sm font-semibold text-slate-300">Web フレームワーク</p><div class="mt-2 space-y-3">${web.map(fwCardRO).join('')}</div></div>
+          ${ai.length ? `<div><p class="text-sm font-semibold text-slate-300">AI ライブラリ</p><div class="mt-2 space-y-3">${ai.map(fwCardRO).join('')}</div></div>` : ''}
+        </div>
+      </details>`
+    })
+    .join('')
+  return `<div class="space-y-5">
+    <p class="text-sm text-slate-400">${
+      marks.length
+        ? `上の ⑲ で選んだもの（${marks.map((m) => `${m.label}：${apiSummary(m.s)}`).join(' ／ ')}）に印を付けています。ここでは選べません。変えるときは ⑲ から。`
+        : 'ここは説明だけの一覧です。選ぶときは上の「ステップで決める」の ⑲ で「独自 API を作る」にチェックしてから。'
+    }</p>
+    <div><p class="text-sm font-semibold text-slate-300">API の方式</p><div class="mt-2 grid gap-3 sm:grid-cols-2">${styles}</div></div>
+    <div class="space-y-4">${groups}</div>
+  </div>`
+}
