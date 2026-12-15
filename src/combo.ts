@@ -82,7 +82,7 @@ export function judgeStack(i: AppIdea, target: Target, st: StateStack): StackJud
     else boost(3, 'Android だけなら、公式の Jetpack Compose が最も素直')
   }
   if (target === 'both' && !game && (st === 'flutter' || st === 'rn')) boost(3, '両 OS が対象なので、1 本のコードで済む利点が最も大きい')
-  if (target === 'both' && !game && st === 'kmp' && (i.scale !== '小規模' || i.type === 'business')) boost(3, 'ロジックを共通化しつつ、各 OS のネイティブ UI にもできる')
+  if (target === 'both' && !game && st === 'kmp' && ((i.scale !== '小規模' && i.scale !== 'お試し') || i.type === 'business')) boost(3, 'ロジックを共通化しつつ、各 OS のネイティブ UI にもできる')
 
   // ---- ゲームかどうか ----
   if (game) {
@@ -156,7 +156,7 @@ export function judgeStack(i: AppIdea, target: Target, st: StateStack): StackJud
   if (i.type === 'commerce' && st === 'web') plus.push('Web 決済（Stripe など）なら手数料が低い（ストアのアプリ内課金は 15〜30%）')
   if (ai && lv > 0) plus.push(st === 'rn' || st === 'web' ? 'AI SDK（Vercel AI SDK など）を TypeScript でそのまま使える' : 'AI はクラウド API 経由なので、どの言語でも呼べる（API 側は Python が主流）')
   if (i.scale === '拡張' && (st === 'rn' || st === 'flutter') && lv > 0) minus.push('拡張規模ではネイティブコードを書く場面が増える')
-  if (i.scale === '小規模' && st === 'kmp' && lv > 1) {
+  if ((i.scale === '小規模' || i.scale === 'お試し') && st === 'kmp' && lv > 1) {
     lv = 2
     minus.push('小さなアプリには構成（共有モジュール + 各 OS）が重い')
   }
@@ -168,7 +168,7 @@ export function judgeStack(i: AppIdea, target: Target, st: StateStack): StackJud
   return { lv, why: why.filter(Boolean), plus: [...new Set(plus)], minus: [...new Set(minus)] }
 }
 
-const scaleOf: Record<IdeaScale, Scale> = { 小規模: 'small', 中規模: 'medium', 拡張: 'large' }
+const scaleOf: Record<IdeaScale, Scale> = { お試し: 'small', 小規模: 'small', 中規模: 'medium', 拡張: 'large' }
 
 export interface PatternJudge {
   lv: Lv
@@ -190,7 +190,7 @@ export function judgePattern(i: AppIdea, st: StateStack, p: Pattern): PatternJud
     return { lv: 0, why: `${stackLabel[st]} では仕組み・事例がほぼない` }
   }
   if (p === 'single' && i.scale === '拡張') return { lv: 0, why: '拡張規模を 1 ファイルで書くと読めなくなる' }
-  if (p === 'ddd' && i.scale === '小規模') return { lv: 0, why: '業務ルールがほぼなく、DDD で表す対象がない' }
+  if (p === 'ddd' && (i.scale === '小規模' || i.scale === 'お試し')) return { lv: 0, why: '業務ルールがほぼなく、DDD で表す対象がない' }
   if (p === 'ddd' && i.type === 'game') return { lv: 1, why: 'ゲームは業務ルールよりゲームループが中心。経済・在庫システムなど一部に限られる' }
   if (p === 'ddd' && !['business', 'commerce'].includes(i.type) && i.scale !== '拡張') return { lv: 1, why: '業務ルールが少なく過剰' }
   if (p === 'single' && i.scale === '中規模') return { lv: 1, why: '試作なら可能。ログイン・通信が入ると分割が必要' }

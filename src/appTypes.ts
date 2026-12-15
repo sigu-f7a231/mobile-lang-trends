@@ -13,6 +13,15 @@ export type AppType =
   | 'commerce'
   | 'health'
   | 'game'
+  | 'ai'
+  | 'finance'
+  | 'travel'
+  | 'food'
+  | 'entertainment'
+  | 'lifestyle'
+  | 'family'
+  | 'sports'
+  | 'devtools'
 /** 技術選定の判定に使う大分類。ジャンル（AppType）ごとにどれかに属する */
 export type AppKind = 'tool' | 'rpa' | 'assistant' | 'game'
 export type Purpose = 'personal' | 'public'
@@ -94,6 +103,19 @@ export const appTypes: AppTypeInfo[] = [
     accent: 'from-violet-500 to-fuchsia-500',
   },
   {
+    id: 'ai',
+    kind: 'assistant',
+    ai: true,
+    label: 'AI アプリ',
+    icon: '🧠',
+    examples: 'AI チャット、文章の要約・翻訳・校正、画像認識、音声の文字起こし、RAG で資料に質問、AI エージェント、端末内 AI',
+    keys: ['AI の API（LLM・画像・音声）の呼び出しと利用料の管理', 'プロンプト設計と構造化出力（JSON）の検証', '端末内モデル（Core ML・LiteRT・Gemini Nano）か、クラウドの API か'],
+    caution: 'API キーはアプリに埋め込まず、サーバー（Firebase Functions・Cloud Run など）経由で呼びます。AI の答えは間違うことがある前提で、出典表示・確認画面・利用回数の上限を用意しましょう。',
+    personal: { pick: 'React Native（Expo）/ Flutter + Firebase AI Logic', why: 'AI の機能はほとんどが API の呼び出しなので、画面を素早く作れる方が有利です。端末内 AI を試すならネイティブ（Swift / Kotlin）が近道です。' },
+    public: { pick: 'Flutter / React Native + 独自 API（Python）', why: 'RAG・エージェント・利用回数の管理はサーバー側にまとめると安全で、Python なら AI のライブラリがそろっています。' },
+    accent: 'from-indigo-500 to-cyan-400',
+  },
+  {
     id: 'creative',
     kind: 'assistant',
     ai: true,
@@ -170,6 +192,110 @@ export const appTypes: AppTypeInfo[] = [
     personal: { pick: 'Godot（GDScript）/ Unity（C#）', why: 'Godot は無料・軽量で 2D に強く、個人制作に人気。カードやパズル程度なら Flutter + Flame でも作れます。' },
     public: { pick: 'Unity（C#）', why: 'モバイルゲームで最も採用が多く、広告・課金 SDK、情報、求人がそろっています。高品質 3D なら Unreal Engine（C++）。' },
     accent: 'from-rose-500 to-red-500',
+  },
+  {
+    id: 'finance',
+    kind: 'tool',
+    ai: false,
+    label: 'お金・家計',
+    icon: '💳',
+    examples: '家計簿、資産管理、サブスク管理、割り勘、ポイント、投資の記録',
+    keys: ['金額の正確な計算（小数・通貨）と端末内の暗号化', '銀行・カードの明細連携（API・規約）', 'グラフ・集計と予算の通知'],
+    caution: 'お金の情報は機密データ。端末内は暗号化し、口座連携は公式 API と利用規約に従います。投資の売買の助言にあたる表現（「この株を買うべき」など）は避けましょう。',
+    personal: { pick: 'Flutter / React Native', why: '入力とグラフが中心なので、慣れた方で素早く作れます。' },
+    public: { pick: 'ネイティブ または Flutter + 独自 API', why: '生体認証・ウィジェット・セキュリティ審査を作り込むならネイティブが有利。口座連携はサーバー側で行います。' },
+    accent: 'from-emerald-500 to-teal-400',
+  },
+  {
+    id: 'travel',
+    kind: 'tool',
+    ai: false,
+    label: '旅行・おでかけ',
+    icon: '✈️',
+    examples: '旅のしおり、行き先の地図、乗り換え、観光スポット、旅の記録',
+    keys: ['地図・位置情報と経路の API', '電波がない場所でも見られるオフライン保存', '写真・予約情報の共有'],
+    caution: '地図・経路 API は利用量で課金されることが多いので、呼び出し回数を抑えます。常時の位置取得は電池とプライバシーに配慮し、ストア審査で理由を説明します。',
+    personal: { pick: 'Flutter / React Native', why: '地図プラグインがそろっていて、両 OS で同じ画面を作れます。' },
+    public: { pick: 'Flutter / React Native + 独自 API', why: '予約・共有・おすすめはサーバー側で。ライブアクティビティ（iOS）はネイティブで足します。' },
+    accent: 'from-sky-500 to-blue-400',
+  },
+  {
+    id: 'food',
+    kind: 'tool',
+    ai: false,
+    label: '料理・グルメ',
+    icon: '🍽️',
+    examples: 'レシピ、献立、食材の在庫、お店探し、テイクアウト注文、食事の記録',
+    keys: ['写真・動画の表示と保存', '買い物リスト・在庫と期限の通知', 'お店の検索（地図・口コミ API）'],
+    caution: 'お店の情報や口コミは提供元の API の規約に従って表示します。アレルギー情報は「参考」と明記し、確認を促しましょう。',
+    personal: { pick: 'Flutter / React Native', why: 'リストと写真が中心の画面なので、どちらでも作りやすいです。' },
+    public: { pick: 'Flutter / React Native + Firebase', why: 'レシピ投稿・注文・通知までなら Firebase でサーバーを書かずに運用できます。' },
+    accent: 'from-orange-500 to-amber-400',
+  },
+  {
+    id: 'entertainment',
+    kind: 'tool',
+    ai: false,
+    label: '音楽・動画・エンタメ',
+    icon: '🎬',
+    examples: '音楽プレーヤー、動画視聴、ライブ配信、推し活、イベントのチケット、占い',
+    keys: ['音声・動画の再生（バックグラウンド再生・ピクチャ・イン・ピクチャ）', '配信の帯域とキャッシュ', '権利（著作権・配信許諾）の管理'],
+    caution: '音楽・動画は権利のあるものだけを配信します。バックグラウンド再生やロック画面の操作は OS ごとの設定が必要です。',
+    personal: { pick: 'Flutter / React Native', why: '再生用のプラグインがそろっていて、一覧と再生画面を素早く作れます。' },
+    public: { pick: 'ネイティブ（Swift / Kotlin）', why: 'AVFoundation / Media3 で再生・ダウンロード・PiP を細かく作り込めます。' },
+    accent: 'from-fuchsia-500 to-pink-400',
+  },
+  {
+    id: 'lifestyle',
+    kind: 'tool',
+    ai: false,
+    label: '暮らし・住まい',
+    icon: '🏠',
+    examples: '家事、掃除の予定、ゴミの日、家計以外の生活の記録、インテリア、引っ越し、スマートホーム',
+    keys: ['繰り返しの予定と通知', '家族との共有', '家電・スマートホームの連携'],
+    caution: 'スマートホームは Matter / HomeKit / Google Home の API を使います。家族で共有するデータは招待と権限を設計しましょう。',
+    personal: { pick: 'Flutter / React Native', why: '予定・リスト・通知が中心なので、慣れた方で作れます。' },
+    public: { pick: 'ネイティブ または KMP', why: 'ウィジェット・Siri・スマートホーム連携など OS の機能を深く使うならネイティブが有利です。' },
+    accent: 'from-lime-500 to-green-400',
+  },
+  {
+    id: 'family',
+    kind: 'tool',
+    ai: false,
+    label: '子育て・家族',
+    icon: '👨‍👩‍👧',
+    examples: '育児記録、成長の写真、家族の予定共有、子ども向け学習、見守り',
+    keys: ['家族間の共有と権限', '写真の保存とプライバシー', '子ども向けの安全対策（年齢区分・広告の制限）'],
+    caution: '子ども向けアプリは各ストアのキッズ向けポリシー（広告・データ収集の制限）が厳しく、保護者の同意が必要な場面があります。位置の見守りは本人と家族の同意を前提にします。',
+    personal: { pick: 'Flutter / React Native + Firebase', why: '記録・写真・共有が中心なので、サーバーを書かずに作れます。' },
+    public: { pick: 'Flutter / React Native + Firebase', why: '家族グループ・写真・通知の組み合わせを、両 OS 同時に出せます。' },
+    accent: 'from-rose-400 to-orange-300',
+  },
+  {
+    id: 'sports',
+    kind: 'tool',
+    ai: false,
+    label: 'スポーツ',
+    icon: '⚽',
+    examples: '試合のスコア記録、チーム管理、練習メニュー、ランニング、観戦・速報',
+    keys: ['試合中でもすぐ入力できる UI', '位置情報・ウォッチ・センサー', '速報のリアルタイム更新と通知'],
+    caution: 'ランニングなどの位置の記録はバックグラウンドでの取得が必要で、OS ごとの設定と電池への配慮が必要です。試合データを外部から使うときは提供元の規約を確認します。',
+    personal: { pick: 'Flutter / React Native', why: '記録と集計の画面が中心。ウォッチ連携が要るならネイティブも検討します。' },
+    public: { pick: 'ネイティブ または Flutter + 独自 API', why: 'ウォッチ・ヘルスケア・ライブアクティビティを使うならネイティブが有利。速報はサーバーから配信します。' },
+    accent: 'from-green-500 to-emerald-400',
+  },
+  {
+    id: 'devtools',
+    kind: 'tool',
+    ai: false,
+    label: '開発者ツール・AI 開発',
+    icon: '🛠️',
+    examples: 'API クライアント、ログビューア、CI の状況、プロンプト管理、AI エージェントの承認、MCP のテスト、バイブコーディング',
+    keys: ['開発者向けの外部サービス（GitHub・CI・クラウド）との API 連携', 'トークン・API キーの安全な保存（Keychain / Keystore）', 'AI エージェント・MCP・ハーネスとの連携と承認'],
+    caution: 'GitHub などのトークンは端末の安全な保存領域に置き、権限は最小にします。AI エージェントに操作させる機能は、実行前の確認と取り消しを必ず用意しましょう。',
+    personal: { pick: 'Flutter / React Native', why: '一覧・詳細・通信が中心なので、Web 経験があれば React Native、なければ Flutter が素早く作れます。' },
+    public: { pick: 'ネイティブ または Flutter + 独自 API', why: 'ウィジェット・ショートカット・Mac 版まで作り込むならネイティブ（SwiftUI は Mac にも出せる）が有利です。' },
+    accent: 'from-slate-500 to-zinc-400',
   },
 ]
 

@@ -26,7 +26,7 @@ import {
   type Stack,
   type Target,
 } from './appTypes'
-import { appIdeas, findIdea, ideasOf, scaleNote, scaleStyle, type AppIdea, type Scale } from './appIdeas'
+import { appIdeas, findIdea, ideasOf, levelInfo, scaleNote, scaleStyle, type AppIdea, type IdeaLevel, type Scale } from './appIdeas'
 import { libToggleHtml, setLibMode, standardOnly, type LibMode } from './libPref'
 import { basicsHtml, handleBasicsClick, type BasicsState } from './stackBasics'
 import { apiChosenHtml, apiReferenceHtml } from './apiStack'
@@ -54,6 +54,13 @@ import {
   variantName,
   type Candidate,
   type Goal,
+  judgeIdea,
+  beginnerExtraHtml,
+  BEGINNER_AI_SKILLS,
+  BEGINNER_GOAL_DETAILS,
+  detailLabels,
+  detailRow,
+  detailUses,
   type Profile,
 } from './ideaFilter'
 import {
@@ -62,7 +69,6 @@ import {
   featureName,
   guessScale,
   handleCaClick,
-  ideasForPattern,
   initCa,
   orgName,
   patterns,
@@ -80,6 +86,7 @@ import {
   type Pattern,
   type Process,
   type Scale as CaScale,
+  stackFit,
 } from './codeArch'
 import {
   guessComplexity,
@@ -124,7 +131,7 @@ const FEAT_NOTE_EXPERT =
 const FEAT_NOTE_BEGINNER =
   '入れてみたい機能があれば押してください（もう一度押すと外れます）。なければ何も選ばずに「次へ」で大丈夫です。下の OS の機能の ◎ はそのまま使える、○ は追加の部品（プラグイン）で使える、△ は少しむずかしい、という目安です。'
 /** はじめてモードで出す OS の機能（名前を聞いて何をするか分かるもの） */
-const BEGINNER_FEATS = ['avfoundation', 'camerax', 'widgetkit', 'glance', 'healthkit', 'healthconnect', 'arkit', 'arcore', 'pencilkit', 'watch', 'wear', 'applepay', 'gpay']
+const BEGINNER_FEATS = ['corelocation', 'fusedloc', 'apns', 'fcm', 'avfoundation', 'camerax', 'widgetkit', 'glance', 'healthkit', 'healthconnect', 'arkit', 'arcore', 'pencilkit', 'watch', 'wear', 'applepay', 'gpay']
 
 type Filter = Platform | 'all'
 
@@ -234,6 +241,7 @@ app.innerHTML = /* html */ `
               (g) => `<button type="button" data-goal="${g}" title="${goalInfo[g].desc}" class="choice rounded-full border border-white/15 px-4 py-2 text-sm transition hover:bg-white/10">${goalInfo[g].label}<span class="ml-1 text-[10px] opacity-60">${g === 'hobby' || g === 'portfolio' ? '自分・身近な人' : 'ストア公開'}</span></button>`,
             )
             .join('')}</div>
+          <div data-profile data-profile-goalextra class="mt-4"></div>
           <p class="mt-3 text-xs text-slate-500">例えば「就活・ポートフォリオ」と「多くの人に公開」の両方も選べます。公開・収益化が 1 つでも入っていれば、ストア公開を前提に判定します。選び終えたら「次へ」で進みます。</p>
         </fieldset></div>
         <div data-step="5">${question('target', '③ 対象の OS', [['android', 'Android'], ['ios', 'iOS（Apple）'], ['both', 'iOS と Android の両方']])}
@@ -388,19 +396,20 @@ app.innerHTML = /* html */ `
       <h2 class="text-2xl font-bold text-white">どんなアプリを作る？ アイデア集</h2>
       <p class="mt-2 text-slate-400">ジャンルだけではイメージしにくいので、具体的なアプリ案を ${appIdeas.length} 個並べました。気になるものの「この内容で診断」を押すと、下の診断にそのまま反映されます。</p>
       <div class="mt-4 flex flex-wrap gap-3 text-xs text-slate-400">
-        ${(['小規模', '中規模', '拡張'] as Scale[]).map((sc) => `<span class="flex items-center gap-1.5"><span class="rounded-full px-2 py-0.5 ring-1 ${scaleStyle[sc]}">${sc}</span>${scaleNote[sc]}</span>`).join('')}
+        ${(['お試し', '小規模', '中規模', '拡張'] as Scale[]).map((sc) => `<span class="flex items-center gap-1.5"><span class="rounded-full px-2 py-0.5 ring-1 ${scaleStyle[sc]}">${sc}</span>${scaleNote[sc]}</span>`).join('')}
       </div>
       <div class="mt-6 rounded-2xl border border-amber-300/30 bg-amber-300/5 p-4">
         <p class="text-sm font-semibold text-amber-100">自分の条件で絞り込む</p>
-        <p class="mt-0.5 text-xs text-slate-400">開発者レベル・AI の知識・作り方・目的・規模・入れる機能で、作るアプリの候補が切り替わります。</p>
+        <p class="mt-0.5 text-xs text-slate-400">開発者レベル・AI の知識・作り方・目的・規模・入れる機能・設計パターンで、作るアプリの候補が切り替わります。条件はすべて同時に効きます（たとえば「経験あり × MVVM」）。</p>
         <div data-profile class="mt-3"></div>
+        <div class="mt-3 flex flex-col gap-1.5 border-t border-white/10 pt-3 sm:flex-row sm:items-start">
+          <p class="w-32 shrink-0 pt-1 text-xs font-semibold text-slate-300">🏗️ 設計パターン<span class="block font-normal text-slate-500">その設計に向く案だけ</span></p>
+          <div id="idea-patterns" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <p class="mt-3 text-[11px] text-slate-500">🌱 初心者向け・🌿 ちょっと経験あり向け・💼 ポートフォリオ向けのラベルは、開発者レベルと目的（就活・ポートフォリオ）に合わせて先頭に並びます。</p>
       </div>
       <div id="idea-link" class="mt-4"></div>
       <div id="idea-tabs" class="mt-6 flex flex-wrap gap-2"></div>
-      <div class="mt-4 rounded-xl border border-white/10 bg-white/5 p-3">
-        <p class="text-xs text-slate-400">🏗️ 設計パターンで絞り込む（その設計に向くアプリだけをカテゴリ別に表示）</p>
-        <div id="idea-patterns" class="mt-2 flex flex-wrap gap-2"></div>
-      </div>
       <div class="mt-6 flex flex-wrap items-center gap-2 text-xs text-slate-400">ジャンルの欄は見出しを押すと開閉できます。
         <button type="button" data-idea-fold="open" class="rounded-full border border-white/15 px-3 py-1 hover:bg-white/10">すべて開く</button>
         <button type="button" data-idea-fold="close" class="rounded-full border border-white/15 px-3 py-1 hover:bg-white/10">すべて閉じる</button>
@@ -812,7 +821,7 @@ renderTimeline()
 
 
 let profile: Profile = emptyProfile()
-/** ジャンルごとの候補（条件にぴったりの案 + 5 件に満たなければ調整して作れる案） */
+/** ジャンルごとの候補（条件にぴったりの案 + 10 件に満たなければ調整して作れる案） */
 /** ステップの案の候補：① ⑦ の条件で絞り、⑥ の UI で作れるものだけ */
 const ideaPool = (t: AppType): AppIdea[] => {
   const all = candidatesFor(t, profile).map((c) => c.idea)
@@ -821,9 +830,27 @@ const ideaPool = (t: AppType): AppIdea[] => {
   return st && tg ? all.filter((i) => stackOk(i, tg, st)) : all
 }
 
+/** ステップの ③ OS・⑥ UI で使えない機能は、アイデア集でも選べないようにする */
+let platformReady = false
+const platformOk = (f: OsFeature): string | null => {
+  // 最初の描画はステップの状態ができる前なので、まだ判定しない
+  if (!platformReady) return null
+  const t = answers.target as Target | undefined
+  if (f.os === 'fw' && ui && !f.ui?.includes(ui)) return `ステップの ⑥ で ${uiOf(ui)?.name} を選んでいるので使えません`
+  if (f.os !== 'fw' && ui && supportOf(f, ui) === '△') return `ステップの ⑥ の ${uiOf(ui)?.name} では △（${f.os === 'ios' ? 'Swift' : 'Kotlin'} のコードを別に書く）。⑦ の折りたたみから選べます`
+  if (!t) return null
+  if (f.os === 'ios' && t === 'android') return 'ステップの ③ で Android を選んでいるので使えません'
+  if (f.os === 'android' && t === 'ios') return 'ステップの ③ で iOS を選んでいるので使えません'
+  return null
+}
 function renderProfiles(): void {
   document.querySelectorAll<HTMLDivElement>('[data-profile]').forEach((el) => {
-    el.innerHTML = profileHtml(profile, { noGoal: el.hasAttribute('data-profile-nogoal'), noFeat: el.hasAttribute('data-profile-nofeat'), featOnly: el.hasAttribute('data-profile-featonly'), simple: mode === 'beginner' && el.hasAttribute('data-profile-featonly') })
+    // ② の追加の質問：はじめてモードは 2 行だけ、上級者モードは目的のくわしい条件すべて
+    if (el.hasAttribute('data-profile-goalextra')) {
+      el.innerHTML = mode === 'beginner' ? beginnerExtraHtml(profile) : detailRow(profile, 'goal')
+      return
+    }
+    el.innerHTML = profileHtml(profile, { platformOk, noGoal: el.hasAttribute('data-profile-nogoal'), noFeat: el.hasAttribute('data-profile-nofeat'), featOnly: el.hasAttribute('data-profile-featonly'), simple: mode === 'beginner' && el.hasAttribute('data-profile-featonly') })
   })
 }
 document.querySelectorAll<HTMLDivElement>('[data-profile]').forEach((el) =>
@@ -832,6 +859,10 @@ document.querySelectorAll<HTMLDivElement>('[data-profile]').forEach((el) =>
     const next = handleProfileClick(e.target as HTMLElement, profile, { twoState: mode === 'beginner' && el.hasAttribute('data-profile-featonly') })
     if (!next) return
     profile = next
+    // アイデア集で選んだ OS・ライブラリーの機能を ⑦ にも反映
+    const want = new Set(profile.platform)
+    for (const id of [...osFeat]) if (!want.has(id)) toggleOsFeat(id, false)
+    for (const id of want) if (!osFeat.has(id)) toggleOsFeat(id, true)
     renderProfiles()
     renderIdeas()
     // アイデア集で「目的」を変えたら ② にも反映
@@ -918,6 +949,17 @@ const ideaTabsEl = document.querySelector<HTMLDivElement>('#idea-tabs')!
 const ideaGridEl = document.querySelector<HTMLDivElement>('#idea-grid')!
 
 let ideaPattern: Pattern | 'all' = 'all'
+/** 開発者レベル・目的に合う対象ラベル（先頭に並べる順） */
+const levelOrder = (p: Profile): IdeaLevel[] =>
+  hasGoal(p, 'portfolio') ? ['portfolio', 'stepup', 'beginner']
+    : p.dev === 3 ? ['portfolio', 'stepup', 'beginner']
+      : p.dev === 2 ? ['stepup', 'portfolio', 'beginner']
+        : ['beginner', 'stepup', 'portfolio']
+const levelRank = (i: AppIdea, p: Profile) => (i.level ? levelOrder(p).indexOf(i.level) : 3)
+const levelBadge = (i: AppIdea, small = false) =>
+  i.level
+    ? `<span class="${small ? 'ml-1 rounded-full px-1.5 text-[10px]' : 'rounded-full px-2 py-0.5 text-[10px] font-semibold'} ring-1 ${levelInfo[i.level].style}">${levelInfo[i.level].icon}${small ? '' : ` ${levelInfo[i.level].label}`}</span>`
+    : ''
 const ideaPatternsEl = document.querySelector<HTMLDivElement>('#idea-patterns')!
 const patternName = (p: Pattern) => patterns.find((x) => x.id === p)!.name
 
@@ -940,11 +982,13 @@ function ideaCard(c: Candidate): string {
         <div class="flex items-start gap-2 ${chosen ? 'mt-5' : ''}">
           <p class="text-3xl">${i.icon}</p>
           <span class="mt-1 rounded-full px-2 py-0.5 text-xs ring-1 ${scaleStyle[i.scale]}">${i.scale}</span>
+          ${i.level ? `<span class="mt-1">${levelBadge(i)}</span>` : ''}
         </div>
         <h3 class="mt-2 font-bold text-white">${variantName(c)}${linkSteps && step.feats?.length ? `<span class="text-emerald-300">${withFeats(i.type, step.feats)}</span>` : ''}</h3>
         <p class="text-xs text-slate-500">${type.icon} ${type.label}${i.ai ?? type.ai ? '・🧠 AI 使用' : ''}</p>
         <p class="mt-2 text-sm text-slate-300">${i.desc}</p>
         <p class="mt-2 flex-1 text-xs text-sky-200/80">💡 ${i.hint}</p>
+        ${i.level && i.learn ? `<p class="mt-2 rounded-lg bg-white/5 px-2.5 py-1.5 text-[11px] text-slate-200"><span class="text-slate-400">${levelInfo[i.level].icon} ${levelInfo[i.level].learnLabel}：</span>${i.learn}</p>` : ''}
         ${ideaBadges(i, profile)}
         ${
           c.exact
@@ -963,8 +1007,18 @@ function ideaCard(c: Candidate): string {
 }
 
 /** 設計パターンでの絞り込みも「外れた理由と調整」として扱う */
+/** ステップの ⑥ で選んだ UI（アイデア集の設計パターンもこの UI で使えるかで数える） */
+const stepStack = () => (linkSteps && step.stack ? step.stack : undefined)
+const patternUsable = (p: Pattern) => {
+  const st = stepStack()
+  return !st || stackFit[st][p] > 0
+}
+const suitsNow = (i: AppIdea, p: Pattern) => {
+  const st = stepStack()
+  return suitedPatterns(i).includes(p) && (!st || patternOk(i, st, p))
+}
 function patternCheck(i: AppIdea): { why: string; fix: string } | null {
-  if (ideaPattern === 'all' || suitedPatterns(i).includes(ideaPattern)) return null
+  if (ideaPattern === 'all' || suitsNow(i, ideaPattern)) return null
   const name = patternName(ideaPattern)
   const fix =
     ideaPattern === 'single' ? '1 ファイルに収まるよう、中核の 1 画面だけにする'
@@ -1007,15 +1061,23 @@ function renderIdeas(): void {
       }">${label}</button>`,
     )
     .join('')
-  ideaPatternsEl.innerHTML = [['all', '指定なし'] as const, ...patterns.map((p) => [p.id, `${p.name}（${ideasForPattern(p.id).length}）`] as const)]
-    .map(
-      ([id, label]) => `<button type="button" data-idea-pattern="${id}" class="rounded-full px-3 py-1 text-xs transition ${
-        id === ideaPattern ? 'bg-amber-300 font-semibold text-slate-900' : 'border border-white/15 hover:bg-white/10'
-      }">${label}</button>`,
+  // 設計パターンの件数は、ほかの条件（レベル・規模など）にぴったり合う案のうち、その設計に向くもの
+  if (ideaPattern !== 'all' && !patternUsable(ideaPattern)) ideaPattern = 'all'
+  const okNow = appIdeas.filter((i) => stepBuildable(i) && stepGenreOk(i.type) && judgeIdea(i, profile).ok)
+  const patCount = (id: Pattern) => okNow.filter((i) => suitsNow(i, id)).length
+  // ⑥ の UI では使わない設計（例：Godot の MVI）は 0 件と出さず、使わない理由を出して押せなくする
+  const uiName = uiOf(step.ui)?.name ?? ''
+  ideaPatternsEl.innerHTML = [['all', '指定なし', -1] as const, ...patterns.map((p) => (patternUsable(p.id) ? ([p.id, `${p.name}（${patCount(p.id)}）`, patCount(p.id)] as const) : ([p.id, `${p.name}`, -2] as const)))]
+    .map(([id, label, n]) =>
+      n === -2
+        ? `<button type="button" disabled title="${uiName} ではこの設計の仕組み・事例がほぼないので使いません（ステップの ⑥ で UI を変えると選べます）" class="cursor-not-allowed rounded-full border border-white/5 px-3 py-1 text-xs text-slate-500">${label}<span class="ml-1 text-[10px]">${uiName} では使わない</span></button>`
+        : `<button type="button" data-idea-pattern="${id}" ${n === 0 ? 'title="ほかの条件にぴったり合う案はありません。選ぶと、条件に合わせた派生版を各ジャンル 10 件出します"' : ''} class="rounded-full px-3 py-1 text-xs transition ${
+        id === ideaPattern ? 'bg-amber-300 font-semibold text-slate-900' : n === 0 ? 'border border-dashed border-white/20 text-slate-500 hover:bg-white/10' : 'border border-white/15 hover:bg-white/10'
+      }">${label}${n === 0 ? '<span class="ml-1 text-[10px]">→ 派生版</span>' : ''}</button>`,
     )
     .join('')
 
-  // ジャンルごとに必ず 5 件以上。ぴったりの案を先に、調整して作れる案を後に
+  // ジャンルごとに必ず 10 件以上。ぴったりの案を先に、調整して作れる案を後に
   const hiddenTypes = appTypes.filter((t) => !stepGenreOk(t.id))
   ideaGridEl.innerHTML = (hiddenTypes.length
     ? `<p class="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-xs text-emerald-100">⑦ で選んだ機能をすべて使えるジャンルだけを出しています。${
@@ -1027,7 +1089,8 @@ function renderIdeas(): void {
       const items = pools.get(t.id)!
       const exact = items.filter((c) => c.exact)
       const near = items.filter((c) => !c.exact)
-      const sorted = hasGoal(profile, 'portfolio') ? [...exact].sort((a, b) => portfolioScore(b.idea) - portfolioScore(a.idea)) : exact
+      // レベル・目的に合う対象ラベルの案を先に。ポートフォリオが目的なら見せ場の多い順
+      const sorted = [...exact].sort((a, b) => levelRank(a.idea, profile) - levelRank(b.idea, profile) || (hasGoal(profile, 'portfolio') ? portfolioScore(b.idea) - portfolioScore(a.idea) : 0))
       const fold = `idea-${t.id}`
       const dropped = allPools.get(t.id)!.length - items.length
       const fit = stepFeatsFor(t.id)
@@ -1701,14 +1764,23 @@ function renderIdeaOptions(): void {
   ideaOptionsEl.innerHTML = `
     <div>
       <p class="mb-3 text-sm font-semibold text-slate-300">⑨ 具体的にはどんなアプリ？ <span class="font-normal text-slate-500">（任意。「次へ」で進むと先頭の案で判定します。${isActive(profile) ? '① ⑦ の条件で絞り込み中。🧩 は条件に合わせた派生版' : '① ⑦ で条件を入れると候補が絞られます'}${answers.stack ? `。⑥ の ${uiOf(ui ?? undefined)?.name ?? ''} で作れる案だけ` : ''}）</span></p>
-      <div class="flex flex-wrap gap-2">
-        ${candidatesFor(answers.appType as AppType, profile)
-          .filter((c) => ideaPool(answers.appType as AppType).some((i) => i.id === c.idea.id))
-          .map(
-            (c) => `<button type="button" data-q="idea" data-v="${c.idea.id}" class="choice rounded-full border ${c.exact ? 'border-white/15' : 'border-dashed border-orange-300/40'} px-3 py-1.5 text-sm transition hover:bg-white/10">${c.exact ? '' : '🧩 '}${c.idea.icon} ${c.idea.name}<span class="${answers.idea === c.idea.id ? '' : 'text-emerald-300'}">${withFeats(c.idea.type, [...osFeat])}</span> <span class="ml-1 text-[10px] text-slate-400">${c.idea.scale}</span></button>`,
-          )
-          .join('')}
-      </div>
+      ${(() => {
+        const cands = candidatesFor(answers.appType as AppType, profile).filter((c) => ideaPool(answers.appType as AppType).some((i) => i.id === c.idea.id))
+        const btn = (c: Candidate) =>
+          `<button type="button" data-q="idea" data-v="${c.idea.id}" class="choice rounded-full border ${c.exact ? 'border-white/15' : 'border-dashed border-orange-300/40'} px-3 py-1.5 text-sm transition hover:bg-white/10">${c.exact ? '' : '🧩 '}${c.idea.icon} ${c.idea.name}<span class="${answers.idea === c.idea.id ? '' : 'text-emerald-300'}">${withFeats(c.idea.type, [...osFeat])}</span> <span class="ml-1 text-[10px] text-slate-400">${c.idea.scale}</span></button>`
+        // 誰向けの案かでまとめて出す。はじめてモードは初心者向け、ポートフォリオが目的ならポートフォリオ向けを先に
+        const order: (IdeaLevel | 'other')[] =
+          mode === 'beginner' ? ['beginner', 'other', 'stepup', 'portfolio']
+          : [...levelOrder(profile).slice(0, 2), 'other', levelOrder(profile)[2]]
+        return order
+          .map((l) => {
+            const list = cands.filter((c) => (c.idea.level ?? 'other') === l)
+            if (!list.length) return ''
+            const head = l === 'other' ? '💡 そのほかの案' : `${levelInfo[l].icon} ${levelInfo[l].label}`
+            return `<div class="mt-3 first:mt-0"><p class="mb-1.5 text-xs font-semibold text-slate-400">${head}<span class="ml-1 font-normal">（${list.length}）</span></p><div class="flex flex-wrap gap-2">${list.map(btn).join('')}</div></div>`
+          })
+          .join('')
+      })()}
       ${featPlanHtml(answers.appType as AppType, [...osFeat], ui ?? undefined)}
     </div>`
 }
@@ -1773,12 +1845,14 @@ function validatePlatform(): void {
     if (st) answers.stack = st
     else delete answers.stack
   }
-  if (t) for (const id of [...osFeat]) if (!featuresFor(t, appleDevs).some((f) => f.id === id)) toggleOsFeat(id, false)
+  if (t) for (const id of [...osFeat]) if (!featuresFor(t, appleDevs, ui).some((f) => f.id === id)) toggleOsFeat(id, false)
 }
 /** OS の機能を付け外しし、対応する共通の機能（アプリ案の絞り込み）にも反映 */
 function toggleOsFeat(id: string, on: boolean): void {
   if (on) osFeat.add(id)
   else osFeat.delete(id)
+  // アイデア集の「OS・ライブラリーの機能」と共通
+  profile = { ...profile, platform: [...osFeat] }
   const f = osFeatures.find((x) => x.id === id)?.feat
   if (!f) return
   const still = osFeatures.some((x) => x.feat === f && osFeat.has(x.id))
@@ -1843,6 +1917,15 @@ function validateChoices(): void {
 let devBeforeBeginner: Profile['dev'] | null = null
 /** 上級者モードに切り替えたら、はじめてモードで固定した ① 開発者レベルを元に戻す */
 function leaveBeginner(): void {
+  // はじめてモードで隠していたくわしい条件を戻す（はじめてモードで選んだものはそのまま残す）
+  if (extraBeforeBeginner) {
+    const b = extraBeforeBeginner
+    const merged = { ...b.details, goal: [...new Set([...(b.details.goal ?? []), ...(profile.details.goal ?? [])])] }
+    profile = { ...profile, details: merged, aiSkills: [...new Set([...b.aiSkills, ...profile.aiSkills])] }
+    extraBeforeBeginner = null
+    renderProfiles()
+    renderIdeas()
+  }
   if (devBeforeBeginner === null) return
   profile = { ...profile, dev: devBeforeBeginner }
   devBeforeBeginner = null
@@ -1851,8 +1934,17 @@ function leaveBeginner(): void {
 }
 
 /** はじめてモード：⑩ 設計・⑪ フォルダ・⑫ 進め方・⑯ 使うもの をおすすめで決め、テストは手動確認にする */
+/** はじめてモードで出さないくわしい条件は、モードを戻すまで外しておく */
+let extraBeforeBeginner: { details: Profile['details']; aiSkills: Profile['aiSkills'] } | null = null
 function autoFillBeginner(): void {
   bkAuto = true
+  const easyGoal = (profile.details.goal ?? []).filter((x) => (BEGINNER_GOAL_DETAILS as readonly string[]).includes(x))
+  const easyAi = profile.aiSkills.filter((s) => BEGINNER_AI_SKILLS.includes(s))
+  const hidden = Object.entries(profile.details).some(([k, v]) => (k === 'goal' ? (v?.length ?? 0) > easyGoal.length : v?.length)) || profile.aiSkills.length > easyAi.length
+  if (hidden && !extraBeforeBeginner) {
+    extraBeforeBeginner = { details: profile.details, aiSkills: profile.aiSkills }
+    profile = { ...profile, details: { goal: easyGoal }, aiSkills: easyAi }
+  }
   // ① は聞かず「はじめて」として案を出す（上級者モードに戻したら元の値に戻す）
   if (profile.dev !== 1) {
     devBeforeBeginner = profile.dev
@@ -1960,24 +2052,38 @@ function renderPlatform(): void {
       : u
         ? `<p class="text-xs text-slate-500">開発環境：${u.envs[0].name}（${u.envs[0].desc}）</p>`
         : ''
-  // ⑦ OS ごとの機能
-  const feats = t ? featuresFor(t, appleDevs) : []
+  // ⑦ OS ごとの機能と、⑥ で選んだ UI ならではの機能
+  const feats = t ? featuresFor(t, appleDevs, ui) : []
+  const featCard = (f: OsFeature) => {
+    const sup = u ? supportOf(f, u.id) : null
+    return card('data-osf', f.id, osFeat.has(f.id), `${f.icon} ${f.name}`, `${f.desc}${f.feat ? `<br><span class="text-slate-500">→ 共通の機能「${featureInfo[f.feat].label}」として案を絞ります</span>` : ''}`, {
+      off: sup === '✕',
+      badge: sup ? `<span class="shrink-0 text-xs font-semibold ${supColor(sup)}" title="${u!.name} での対応">${sup}</span>` : '',
+    })
+  }
+  const grid = (list: OsFeature[]) => `<div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">${list.map(featCard).join('')}</div>`
   const group = (os: 'ios' | 'android') => {
     // はじめてモードは分かりやすい機能だけ（選んでいたものは残す）
     const list = feats.filter((f) => f.os === os && (mode === 'expert' || BEGINNER_FEATS.includes(f.id) || osFeat.has(f.id)))
     if (!list.length) return ''
-    return `<div><p class="mb-2 text-sm font-semibold text-slate-300">${os === 'ios' ? ` Apple（${appleDevs.map((d) => appleDeviceInfo[d]).join('・')}）の機能` : '🤖 Android の機能'}</p><div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">${list
-      .map((f) => {
-        const sup = u ? supportOf(f, u.id) : null
-        return card('data-osf', f.id, osFeat.has(f.id), `${f.icon} ${f.name}`, `${f.desc}${f.feat ? `<br><span class="text-slate-500">→ 共通の機能「${featureInfo[f.feat].label}」として案を絞ります</span>` : ''}`, {
-          off: sup === '✕',
-          badge: sup ? `<span class="shrink-0 text-xs font-semibold ${supColor(sup)}" title="${u!.name} での対応">${sup}</span>` : '',
-        })
-      })
-      .join('')}</div></div>`
+    // ◎ ○ の機能だけを並べ、△（ネイティブのコードを書けば使える）は折りたたむ
+    const easy = list.filter((f) => !u || supportOf(f, u.id) !== '△')
+    const hard = list.filter((f) => u && supportOf(f, u.id) === '△')
+    const native = os === 'ios' ? 'Swift' : 'Kotlin'
+    return `<div><p class="mb-2 text-sm font-semibold text-slate-300">${os === 'ios' ? ` Apple（${appleDevs.map((d) => appleDeviceInfo[d]).join('・')}）の機能` : '🤖 Android の機能'}${u ? `<span class="ml-2 text-xs font-normal text-slate-500">${u.name} で ◎ ○ のものだけ</span>` : ''}</p>${grid(easy)}${
+      hard.length && mode === 'expert'
+        ? `<details class="mt-2" ${hard.some((f) => osFeat.has(f.id)) ? 'open' : ''}><summary class="cursor-pointer text-xs text-slate-500">△ ${u!.name} では ${native} のコードを別に書けば使える機能（${hard.length}）</summary><div class="mt-2">${grid(hard)}</div></details>`
+        : ''
+    }</div>`
   }
+  const fwList = feats.filter((f) => f.os === 'fw')
+  const fwGroup = fwList.length
+    ? `<div class="rounded-xl border border-violet-300/40 bg-violet-400/10 p-3"><p class="mb-2 text-sm font-semibold text-violet-200">🧩 ${u!.name} ならではの機能 <span class="text-xs font-normal text-violet-200/70">（OS ではなく、ライブラリー・エンジンの機能）</span></p>${grid(fwList)}</div>`
+    : t && !u
+      ? '<p class="text-xs text-slate-500">⑥ で UI を選ぶと、React Native・Flutter・Unity・Godot などならではの機能もここに出ます。</p>'
+      : ''
   document.querySelector('#osfeat-options')!.innerHTML = t
-    ? `<div class="space-y-5">${group('ios')}${group('android')}</div>${mode === 'beginner' ? '<p class="mt-3 text-xs text-slate-500">ゲーム向けの描画・Siri・NFC などの機能は、上級者モードで選べます。</p>' : ''}`
+    ? `<div class="space-y-5">${group('ios')}${group('android')}${fwGroup}</div>${mode === 'beginner' ? '<p class="mt-3 text-xs text-slate-500">ゲーム向けの描画・Siri・NFC などの機能は、上級者モードで選べます。</p>' : ''}`
     : ''
   // ⑧ ジャンル：⑦ の機能に合うものに ⭐、⑥ で作れる案がないものは押せない
   // ⑦ で選んだ機能のどれかに使いどころがないジャンルは出さない
@@ -2080,10 +2186,13 @@ const firstUnanswered = () => visibleSteps().find((n) => !stepDone(n))
 function stepValue(n: number): string {
   switch (n) {
     // ② 目的と ⑦ 機能は別のステップで聞くので、① の値には入れない
-    case 1: return isActive({ ...profile, goals: [], want: {} }) ? '設定あり' : '指定なし'
+    case 1: return isActive({ ...profile, goals: [], want: {}, platform: [], details: { ...profile.details, goal: [] }, aiSkills: mode === 'beginner' ? [] : profile.aiSkills }) ? '設定あり' : '指定なし'
     case 2: return answers.appType ? appTypes.find((t) => t.id === answers.appType)!.label : ''
     case 3: return answers.idea ? findIdea(answers.idea)!.name : answers.appType ? 'おまかせ' : ''
-    case 4: return goalsLabel(profile)
+    case 4: {
+      const more = (profile.details.goal?.length ?? 0) + (mode === 'beginner' ? profile.aiSkills.length : 0)
+      return [goalsLabel(profile), more ? `くわしく ${more}` : ''].filter(Boolean).join('＋')
+    }
     case 5: return answers.target ? `${osName[answers.target as Target]}${answers.target !== 'android' ? `（${appleDevs.map((d) => appleDeviceInfo[d]).join('・')}）` : ''}` : ''
     case 6: return answers.priority ? priorityLabel[answers.priority] : ''
     case 7: {
@@ -2242,6 +2351,7 @@ function advanceAfterPick(step: number): void {
 const goalCols = Object.keys(goalInfo) as Exclude<Goal, 'any'>[]
 function matrixCell(t: AppType, g: Exclude<Goal, 'any'>): string {
   const i = ideasOf(t)[0]
+  if (!i) return '<p class="text-xs text-slate-500">—</p>'
   const purpose: Purpose = g === 'public' || g === 'money' ? 'public' : 'personal'
   const a: Answers = { appType: t, idea: i.id, purpose, target: 'both', skill: 'none', priority: 'speed', api: 'no' }
   const c = comboFor(i.type, i.id, 'both', preferredStack(recommend(a).stack, 'both'))
@@ -2512,6 +2622,7 @@ function renderFinder(): void {
           return `${chosenIdea.icon} ${chosenIdea.name}${withFeats(chosenIdea.type, [...osFeat])}`
         })()}</dd></div>
         <div><dt class="text-xs text-slate-400">目的</dt><dd class="mt-0.5 font-semibold text-white">${goalsLabel(profile) || '—'}</dd></div>
+        ${detailLabels(profile).length ? `<div><dt class="text-xs text-slate-400">くわしい条件</dt><dd class="mt-0.5 font-semibold text-white">${detailLabels(profile).join('・')}</dd></div>` : ''}
         <div><dt class="text-xs text-slate-400">対象 OS</dt><dd class="mt-0.5 font-semibold text-white">${{ ios: 'iOS だけ', android: 'Android だけ', both: 'iOS と Android の両方' }[full.target]}</dd></div>
         ${needs(full).priority ? `<div><dt class="text-xs text-slate-400">重視すること</dt><dd class="mt-0.5 font-semibold text-white">${priorityLabel[full.priority]}</dd></div>` : ''}
         <div><dt class="text-xs text-slate-400">言語・フレームワーク</dt><dd class="mt-0.5 font-semibold text-white">${stackLabel[combo.stack]}${rec && combo.stack !== rec.stack ? '<span class="ml-1 text-xs font-normal text-slate-400">（おすすめ以外を選択）</span>' : ''}</dd></div>
@@ -2629,7 +2740,7 @@ function buildReview(full: Answers, combo: ComboState, idea: AppIdea, isRec: boo
 
   // 難しさ（1〜5）：規模・両 OS・ネイティブコードが要る機能・サーバー・テストの進め方で足していく
   const levelWhy: string[] = []
-  let lv = { 小規模: 1, 中規模: 2, 拡張: 3 }[idea.scale]
+  let lv = { お試し: 1, 小規模: 1, 中規模: 2, 拡張: 3 }[idea.scale]
   levelWhy.push(`アプリの規模：${idea.scale}`)
   if (full.target === 'both') { lv++; levelWhy.push('iOS と Android の両方に出す') }
   if (hard.length) { lv++; levelWhy.push(`ネイティブコードが必要な機能：${hard.map(shortName).join('・')}`) }
@@ -2652,7 +2763,7 @@ function buildReview(full: Answers, combo: ComboState, idea: AppIdea, isRec: boo
     if (feats.length > 1) small.push(`⑦ の機能は 1 つ（${shortName(feats[0])}）だけ入れる`)
     else if (hard.length) small.push(`${shortName(hard[0])} は後回しにして、画面だけ先に作る`)
     if (usesServer) small.push('サーバーは使わず、データは端末内に保存する')
-    if (idea.scale !== '小規模') small.push('画面は 1〜2 枚にしぼる')
+    if (idea.scale !== '小規模' && idea.scale !== 'お試し') small.push('画面は 1〜2 枚にしぼる')
   }
   const beginnerVerdict = small.length
     ? `はじめての 1 本としては大きめの構成です。でも大丈夫、最初は小さい版から始めましょう：${small.join('、')}。動いたら少しずつ足していけば、この構成に近づけます。`
@@ -2696,6 +2807,12 @@ function buildReview(full: Answers, combo: ComboState, idea: AppIdea, isRec: boo
   ].filter(Boolean)
 
   if (small.length) next.splice(1, 0, `まずは小さい版を作る：${small.join('、')}`)
+  // 選んだくわしい条件（AI の知識・目的など）が、このアプリでどう活きるか／活きにくいか
+  const uses = detailUses(idea, profile)
+  good.unshift(...uses.slice(0, 2))
+  const fitted = new Set(uses.map((u) => u.split('：')[0]))
+  const unfit = detailLabels(profile).filter((l) => !fitted.has(l))
+  if (unfit.length) care.unshift(`選んだ条件（${unfit.slice(0, 3).join('・')}）は、このアプリでは活きにくい。⑨ で別の案にするか、足す機能を考える`)
   return { verdict: beginnerVerdict ?? verdict, level, levelWhy, good: good.slice(0, 5), care: care.slice(0, 5), next }
 }
 
@@ -2901,7 +3018,9 @@ document.querySelector('#finder')!.addEventListener('click', (e) => {
   if (key !== 'org' && !(key === 'target' && value !== 'android')) advanceAfterPick(stepOf[key])
 })
 
+platformReady = true
 renderFinder()
+renderProfiles()
 
 // ---------- ライブラリを使う／標準のみ（ページ全体で共通） ----------
 

@@ -394,7 +394,7 @@ export function guessComplexity(a: Answers): Complexity {
   const idea = findIdea(a.idea)
   if (a.api === 'yes' || usesAi(a)) return 'dynamic'
   if (['social', 'commerce', 'business', 'media'].includes(a.appType)) return 'dynamic'
-  if (idea && idea.scale !== '小規模') return 'dynamic'
+  if (idea && idea.scale !== '小規模' && idea.scale !== 'お試し') return 'dynamic'
   return 'static'
 }
 

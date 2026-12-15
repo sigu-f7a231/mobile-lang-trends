@@ -293,14 +293,66 @@ export function bestPattern(stacks: StateStack[], scale: Scale): Pattern {
 // ---------------- 設計ごとに向くアプリ ----------------
 
 /** アプリ案に向く設計パターン（規模とジャンルから判定） */
+/** 案ごとの必須機能（ideaFilter から渡す。循環 import を避けるため） */
+let reqOf: (i: AppIdea) => string[] = () => []
+export const setRequiredFeatures = (fn: (i: AppIdea) => string[]): void => {
+  reqOf = fn
+}
+/** 業務ルール（在庫・予約・決済・精算など）が中心になるジャンル */
+const RULE_TYPES = new Set(['business', 'commerce', 'finance'])
+
+/**
+ * その案に向く設計。規模だけでなく、案が扱うもの（データ・通信・同期・リアルタイム・業務ルール）で決める
+ * - 1 ファイル：保存も通信もない、1 画面で終わる案
+ * - MV / MVC：画面と手元のデータだけ
+ * - MVVM：通信・ログイン・端末内 DB など、画面の外のデータを読み書きする
+ * - MVI：リアルタイム更新・チャットなど、状態が次々に変わる
+ * - MVP：ゲーム（エンジンの UI）と、OS の画面部品を差し替えてテストしたい OS 連携
+ * - クリーンアーキテクチャ：データの出どころが複数（通信＋端末内＋ログインなど）
+ * - DDD：決済・在庫・予約・精算など業務ルールが中心（ゲームは課金アイテム・交換などの経済）
+ * 機能を入れなくても、編集の状態が複雑（MVI）・計算のルールが中心（DDD）・ウィジェットなど複数の画面（MVP）・
+ * オフライン同期や書き出し（クリーン）なら、その設計に向くとみなす
+ */
+/** 機能がなくても、アプリの中身から設計の向き不向きが決まる手がかり */
+const STATE_RE = /状態|エディター|編集|ウィザード|手順を進め|元に戻す|進行|ステップごと|下書き/
+const RULE_RE = /ルール|精算|在庫|残高|予約|規則|料金|点数の計算|締め|期限の計算|割り当て/
+const VIEWS_RE = /ウィジェット|ウォッチ|複数の画面|ロック画面|画面を差し替/
+const LAYER_RE = /オフライン|同期|インポート|エクスポート|バックアップ|書き出し|複数のデータ/
+
 export function suitedPatterns(i: AppIdea): Pattern[] {
+  const req = reqOf(i)
+  const has = (f: string) => req.includes(f)
+  const t = `${i.name} ${i.desc} ${i.hint}`
+  const notTrial = i.scale !== 'お試し'
+  const midUp = i.scale === '中規模' || i.scale === '拡張'
+  const data = ['L', 'X', 'O', 'R'].filter(has).length
+  const out = new Set<Pattern>()
   const game = i.type === 'game' && i.kind !== 'tool'
-  if (i.scale === '小規模') return game ? ['single', 'mv', 'mvc', 'mvp'] : ['single', 'mv', 'mvc']
-  if (i.scale === '中規模') return game ? ['mvc', 'mvp'] : ['mvvm', 'mvi']
-  const out: Pattern[] = game ? ['mvp', 'clean'] : ['clean']
-  if (i.type === 'business' || i.type === 'commerce' || ['stock', 'receipt', 'order', 'flea'].includes(i.id)) out.push('ddd')
-  if (i.type === 'social') out.push('mvi')
-  return out
+  if (game) {
+    if (i.scale === 'お試し' || i.scale === '小規模') out.add('single').add('mvc')
+    if (i.scale !== 'お試し') out.add('mvp')
+    if (i.scale === '中規模') out.add('mvc')
+    if (has('R') || (notTrial && STATE_RE.test(t))) out.add('mvi')
+    if (i.scale === '拡張' || (has('L') && data >= 2) || (midUp && LAYER_RE.test(t))) out.add('clean')
+    // 課金アイテム・交換などゲーム内の経済のルールがある
+    if ((has('P') && (has('L') || i.scale === '拡張')) || (midUp && RULE_RE.test(t))) out.add('ddd')
+    return [...out]
+  }
+  if (i.scale === 'お試し') out.add('single').add('mv')
+  if (i.scale === '小規模') {
+    out.add('mv').add('mvc')
+    if (!data) out.add('single')
+  }
+  if (i.scale === '中規模' && data <= 1) out.add('mv')
+  // 通信のない中規模は、UIKit / Android View の定番どおり MVC でもまとまる
+  if (i.scale === '中規模' && data === 0) out.add('mvc')
+  if ((i.scale === '小規模' && (has('X') || has('L'))) || i.scale === '中規模' || (i.scale === '拡張' && data <= 2)) out.add('mvvm')
+  if (has('R') || (i.type === 'social' && i.scale !== 'お試し' && i.scale !== '小規模') || (notTrial && STATE_RE.test(t))) out.add('mvi')
+  if ((has('B') || VIEWS_RE.test(t)) && notTrial) out.add('mvp')
+  if (i.scale === '拡張' || (i.scale === '中規模' && (data >= 2 || LAYER_RE.test(t)))) out.add('clean')
+  const rules = has('P') || (RULE_TYPES.has(i.type) && i.scale !== 'お試し' && i.scale !== '小規模')
+  if ((rules && (i.scale === '拡張' || (i.scale === '中規模' && (has('L') || has('P'))))) || (midUp && RULE_RE.test(t))) out.add('ddd')
+  return [...out]
 }
 
 export function ideasForPattern(p: Pattern): AppIdea[] {
@@ -562,7 +614,8 @@ const featureByIdea: Record<string, string> = {
 }
 const featureByType: Record<string, string> = {
   tool: 'note', assistant: 'task', business: 'order', rpa: 'automation', creative: 'artwork', media: 'article',
-  social: 'post', commerce: 'product', health: 'record', game: 'stage',
+  social: 'post', commerce: 'product', health: 'record', game: 'stage', ai: 'ai_chat',
+  finance: 'transaction', travel: 'trip', food: 'recipe', entertainment: 'track', lifestyle: 'chore', family: 'child_record', sports: 'match', devtools: 'build_job',
 }
 
 export function featureName(a: Answers | null): string {
